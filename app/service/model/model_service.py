@@ -1,3 +1,4 @@
+from copy import deepcopy
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
@@ -31,6 +32,89 @@ class ModelService:
         except Exception as e:
             logger.error(f"处理模型列表时出错: {e}")
             return None
+
+    @staticmethod
+    def ensure_base_model_id(
+        model: Dict[str, Any], force_base_model_id: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        确保 Gemini 模型字典中包含 baseModelId 字段且紧跟在 name 字段下方。
+        - 若指定 force_base_model_id（如衍生模型），强制设为该值；
+        - 否则若模型已有非空 baseModelId，保留原值；
+        - 否则从 name 字段提取（去掉 'models/' 前缀）。
+        """
+        if not isinstance(model, dict):
+            return model
+
+        name = model.get("name", "")
+        existing_base_id = model.get("baseModelId")
+
+        if force_base_model_id is not None:
+            target_base_id = force_base_model_id
+        elif existing_base_id:
+            target_base_id = existing_base_id
+        else:
+            target_base_id = name.split("/", maxsplit=1)[-1] if name else ""
+
+        ordered_model: Dict[str, Any] = {}
+        if "name" in model:
+            for key, value in model.items():
+                if key == "baseModelId":
+                    continue
+                ordered_model[key] = value
+                if key == "name":
+                    ordered_model["baseModelId"] = target_base_id
+        else:
+            ordered_model["baseModelId"] = target_base_id
+            for key, value in model.items():
+                if key != "baseModelId":
+                    ordered_model[key] = value
+
+        return ordered_model
+
+    def build_gemini_models_response(
+        self, models_data: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """构建带 baseModelId 与衍生模型（搜索、图像、非思考）的 Gemini 模型列表响应。"""
+        models_json = deepcopy(models_data)
+        base_models = [
+            self.ensure_base_model_id(m) for m in models_json.get("models", [])
+        ]
+        models_json["models"] = base_models
+
+        model_mapping = {
+            x.get("name", "").split("/", maxsplit=1)[-1]: x
+            for x in base_models
+            if isinstance(x, dict)
+        }
+
+        def add_derived_model(base_name: str, suffix: str, display_suffix: str):
+            model = model_mapping.get(base_name)
+            if not model:
+                logger.warning(
+                    f"Base model '{base_name}' not found for derived model '{suffix}'."
+                )
+                return
+            item = deepcopy(model)
+            derived_id = f"{base_name}{suffix}"
+            item["name"] = f"models/{derived_id}"
+            display_name = f'{item.get("displayName", base_name)}{display_suffix}'
+            item["displayName"] = display_name
+            item["description"] = display_name
+            item = self.ensure_base_model_id(item, force_base_model_id=derived_id)
+            models_json["models"].append(item)
+
+        if settings.SEARCH_MODELS:
+            for name in settings.SEARCH_MODELS:
+                add_derived_model(name, "-search", " For Search")
+        if settings.IMAGE_MODELS:
+            for name in settings.IMAGE_MODELS:
+                add_derived_model(name, "-image", " For Image")
+        if settings.THINKING_MODELS:
+            for name in settings.THINKING_MODELS:
+                add_derived_model(name, "-non-thinking", " Non Thinking")
+
+        return models_json
 
     async def get_gemini_openai_models(self, api_key: str) -> Optional[Dict[str, Any]]:
         """获取 Gemini 模型并转换为 OpenAI 格式"""
