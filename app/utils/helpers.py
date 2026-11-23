@@ -330,3 +330,38 @@ def parse_upstream_error(
         clean_message = "Unknown upstream error"
 
     return status_code, clean_message, error_dict
+
+
+SKIP_THOUGHT_SIGNATURE_VALUE = "skip_thought_signature_validator"
+
+
+def patch_missing_thought_signatures(contents: Any) -> None:
+    """
+    向 Google 发送 contents 前，遍历所有 role == "model" 的消息：
+    只要某条消息的第一个包含 functionCall 的 part 既没有 thoughtSignature 也没有 thought_signature，
+    就自动补上 Google 官方的校验跳过标识。
+    """
+    if not isinstance(contents, list):
+        return
+
+    for message in contents:
+        if not isinstance(message, dict) or message.get("role") != "model":
+            continue
+
+        parts = message.get("parts")
+        if not isinstance(parts, list):
+            continue
+
+        for part in parts:
+            if not isinstance(part, dict) or "functionCall" not in part:
+                continue
+
+            has_camel = bool(part.get("thoughtSignature"))
+            has_snake = bool(part.get("thought_signature"))
+            if not has_camel and not has_snake:
+                if "thought_signature" in part:
+                    part.pop("thought_signature", None)
+                part["thoughtSignature"] = SKIP_THOUGHT_SIGNATURE_VALUE
+
+            # Google 仅要求同条 model 消息中第一个包含 functionCall 的 part 携带签名
+            break

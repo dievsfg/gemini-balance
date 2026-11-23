@@ -12,6 +12,7 @@ import httpx
 from app.config.config import settings
 from app.core.constants import DEFAULT_TIMEOUT
 from app.log.logger import get_api_client_logger
+from app.utils.helpers import patch_missing_thought_signatures
 
 logger = get_api_client_logger()
 
@@ -99,6 +100,8 @@ class GeminiApiClient(ApiClient):
             logger.info(f"Using proxy for getting models: {proxy_to_use}")
 
         headers = self._prepare_headers()
+        if isinstance(payload, dict) and "contents" in payload:
+            patch_missing_thought_signatures(payload["contents"])
 
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
             url = f"{self.base_url}/models/{model}:generateContent?key={api_key}"
@@ -133,6 +136,8 @@ class GeminiApiClient(ApiClient):
             logger.info(f"Using proxy for getting models: {proxy_to_use}")
 
         headers = self._prepare_headers()
+        if isinstance(payload, dict) and "contents" in payload:
+            patch_missing_thought_signatures(payload["contents"])
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
             url = f"{self.base_url}/models/{model}:streamGenerateContent?alt=sse&key={api_key}"
             async with client.stream(
