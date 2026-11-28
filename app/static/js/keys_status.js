@@ -295,10 +295,11 @@ async function resetKeyFailCount(key, button) {
     // 根据重置结果更新UI
     if (data.success) {
       showNotification("失败计数重置成功");
-      // 成功时保留绿色背景一会儿
+      // 成功时保留绿色背景一会儿，随后无刷新同步面板数据
       button.style.backgroundColor = "#27ae60";
-      // 稍后刷新页面
-      setTimeout(() => location.reload(), 1000);
+      setTimeout(async () => {
+        await refreshDashboardData({ notify: false });
+      }, 500);
     } else {
       const errorMsg = data.message || "重置失败";
       showNotification("重置失败: " + errorMsg, "error");
@@ -373,9 +374,11 @@ function resetAllKeysFailCount(type, event) {
 
 // 全局详情流式加载中断控制器
 let currentSuccessDetailAbortController = null;
+// 记录当前结果模态框关闭时是否需要刷新面板数据
+let currentResultModalAutoReload = false;
 
-// 关闭模态框并根据参数决定是否刷新页面
-function closeResultModal(reload = true) {
+// 关闭模态框并根据参数决定是否无刷新更新页面数据
+function closeResultModal(reload) {
   // 静默中止正在进行的详情流式请求
   if (currentSuccessDetailAbortController) {
     try {
@@ -383,14 +386,18 @@ function closeResultModal(reload = true) {
     } catch (_) {}
     currentSuccessDetailAbortController = null;
   }
+  const shouldReload =
+    reload !== undefined ? Boolean(reload) : currentResultModalAutoReload;
+  currentResultModalAutoReload = false;
   document.getElementById("resultModal").classList.add("hidden");
-  if (reload) {
-    location.reload(); // 操作完成后刷新页面
+  if (shouldReload) {
+    refreshDashboardData({ notify: false });
   }
 }
 
 // 显示操作结果模态框 (通用版本)
 function showResultModal(success, message, autoReload = true) {
+  currentResultModalAutoReload = Boolean(autoReload);
   const modalElement = document.getElementById("resultModal");
   const titleElement = document.getElementById("resultModalTitle");
   const messageElement = document.getElementById("resultModalMessage");
@@ -670,8 +677,9 @@ function showVerificationResultModal(data) {
     messageElement.appendChild(failDiv);
   }
 
-  // 设置确认按钮点击事件 - 总是自动刷新
-  confirmButton.onclick = () => closeResultModal(true); // Always reload
+  // 设置确认按钮点击事件 - 总是自动刷新面板数据
+  currentResultModalAutoReload = true;
+  confirmButton.onclick = () => closeResultModal(true);
 
   // 显示模态框
   modalElement.classList.remove("hidden");
@@ -738,16 +746,125 @@ function scrollToBottom() {
 //     // 不执行任何操作
 // }
 
-function refreshPage(button) {
-  button.classList.add("loading"); // Maybe add a loading class for visual feedback
-  button.disabled = true;
-  const icon = button.querySelector("i");
-  if (icon) icon.classList.add("fa-spin"); // Add spin animation
+let isDashboardRefreshing = false;
 
-  setTimeout(() => {
-    window.location.reload();
-    // No need to remove loading/spin as page reloads
-  }, 300);
+/**
+ * 获取并原地更新监控面板顶部统计卡片与密钥列表标题数量
+ */
+async function fetchAndRenderSummaryStats() {
+  try {
+    const data = await fetchAPI("/api/stats/summary");
+    if (!data || data.error) return;
+
+    const updateStatValue = (id, newVal) => {
+      const el = document.getElementById(id);
+      if (!el || newVal === undefined || newVal === null) return;
+      const strVal = String(newVal);
+      el.dataset.originalValue = strVal;
+      if (el.textContent.trim() !== strVal) {
+        el.style.transition = "opacity 0.15s ease";
+        el.style.opacity = "0.4";
+        setTimeout(() => {
+          el.textContent = strVal;
+          el.style.opacity = "1";
+        }, 100);
+      }
+    };
+
+    const totalKeysHeader = document.getElementById("totalKeysHeader");
+    if (totalKeysHeader && data.total_keys !== undefined) {
+      totalKeysHeader.textContent = `总计: ${data.total_keys}`;
+    }
+    updateStatValue("totalKeysValue", data.total_keys);
+    updateStatValue("validKeysValue", data.valid_key_count);
+    updateStatValue("invalidKeysValue", data.invalid_key_count);
+
+    const validTitle = document.getElementById("validKeysListTitle");
+    if (validTitle && data.valid_key_count !== undefined) {
+      validTitle.textContent = `有效密钥列表 (${data.valid_key_count})`;
+    }
+    const invalidTitle = document.getElementById("invalidKeysListTitle");
+    if (invalidTitle && data.invalid_key_count !== undefined) {
+      invalidTitle.textContent = `无效密钥列表 (${data.invalid_key_count})`;
+    }
+
+    const apiStats = data.api_stats || {};
+    if (apiStats.calls_month) {
+      const callsMonthHeader = document.getElementById("callsMonthHeader");
+      if (callsMonthHeader && apiStats.calls_month.total !== undefined) {
+        callsMonthHeader.textContent = `本月: ${apiStats.calls_month.total}`;
+      }
+    }
+
+    const periodCardConfigs = [
+      { period: "1m", key: "calls_1m", cardId: "calls1mCard", valueId: "calls1mValue" },
+      { period: "1h", key: "calls_1h", cardId: "calls1hCard", valueId: "calls1hValue" },
+      { period: "24h", key: "calls_24h", cardId: "calls24hCard", valueId: "calls24hValue" },
+      { period: "today", key: "calls_today", cardId: "callsTodayCard", valueId: "callsTodayValue" },
+    ];
+
+    periodCardConfigs.forEach(({ period, key, cardId, valueId }) => {
+      const periodStats = apiStats[key];
+      if (!periodStats) return;
+      updateStatValue(valueId, periodStats.total);
+      const cardEl = document.getElementById(cardId);
+      if (cardEl) {
+        cardEl.onclick = () =>
+          showApiCallDetails(
+            period,
+            String(periodStats.total ?? 0),
+            String(periodStats.success ?? 0),
+            String(periodStats.failure ?? 0)
+          );
+      }
+    });
+  } catch (err) {
+    console.error("Failed to refresh summary stats:", err);
+  }
+}
+
+/**
+ * 无刷新局部同步监控面板所有区块数据（保留当前分页、筛选、状态码及图表时间范围）
+ * @param {{ notify?: boolean }} [options]
+ */
+async function refreshDashboardData(options = { notify: true }) {
+  if (isDashboardRefreshing) return;
+  isDashboardRefreshing = true;
+
+  try {
+    await Promise.allSettled([
+      fetchAndRenderSummaryStats(),
+      renderApiChart(currentChartPeriod),
+      fetchAndRenderAttentionKeys(currentStatus, getLimit(), { smooth: true }),
+      fetchAndDisplayKeys("valid", validCurrentPage || 1, { smooth: true }),
+      fetchAndDisplayKeys("invalid", invalidCurrentPage || 1, { smooth: true }),
+    ]);
+    if (options && options.notify) {
+      showNotification("监控数据已刷新", "success");
+    }
+  } finally {
+    isDashboardRefreshing = false;
+  }
+}
+
+async function refreshPage(button) {
+  if (button && button.disabled) return;
+  const icon = button ? button.querySelector("i") : null;
+  if (button) {
+    button.classList.add("loading");
+    button.disabled = true;
+  }
+  if (icon) icon.classList.add("fa-spin");
+
+  try {
+    await refreshDashboardData({ notify: true });
+  } finally {
+    if (icon) icon.classList.remove("fa-spin");
+    if (button) {
+      button.classList.remove("loading");
+      button.disabled = false;
+    }
+  }
 }
 
 // 展开/收起区块内容的函数，带有平滑动画效果。
@@ -1104,7 +1221,7 @@ function closeProgressModal(reload = false) {
   const modal = document.getElementById("progressModal");
   modal.classList.add("hidden");
   if (reload) {
-    location.reload();
+    refreshDashboardData({ notify: false });
   }
 }
 
@@ -1204,14 +1321,24 @@ function debounce(func, delay) {
  * Fetches and displays keys.
  * @param {string} type 'valid' or 'invalid'
  * @param {number} page Page number (1-based)
+ * @param {{ smooth?: boolean }} [options]
  */
-async function fetchAndDisplayKeys(type, page = 1) {
+async function fetchAndDisplayKeys(type, page = 1, options = {}) {
     const listElement = document.getElementById(`${type}Keys`);
     const paginationControls = document.getElementById(`${type}PaginationControls`);
     if (!listElement || !paginationControls) return;
 
-    // Show loading indicator
-    listElement.innerHTML = `<li><div class="text-center py-4 col-span-full"><i class="fas fa-spinner fa-spin"></i> Loading...</div></li>`;
+    const hasExistingItems = listElement.querySelectorAll("li[data-key]").length > 0;
+    const useSmoothTransition = Boolean(options && options.smooth) || hasExistingItems;
+
+    if (useSmoothTransition) {
+        listElement.style.transition = "opacity 0.2s ease";
+        listElement.style.opacity = "0.55";
+        listElement.style.pointerEvents = "none";
+    } else {
+        // Show loading indicator only on initial empty state
+        listElement.innerHTML = `<li><div class="text-center py-4 col-span-full"><i class="fas fa-spinner fa-spin"></i> Loading...</div></li>`;
+    }
 
     // 根据类型选择对应的控件
     const itemsPerPageSelect = document.getElementById(type === 'valid' ? "itemsPerPageSelect" : "invalidItemsPerPageSelect");
@@ -1224,38 +1351,70 @@ async function fetchAndDisplayKeys(type, page = 1) {
     const failCountThreshold = thresholdInput ? (thresholdInput.value === '' ? null : parseInt(thresholdInput.value, 10)) : null;
 
     try {
-        const params = new URLSearchParams({
-            page: page,
-            limit: limit,
-            status: type,
-        });
-        if (searchTerm) {
-            params.append('search', searchTerm);
+        const buildQuery = (targetPage) => {
+            const params = new URLSearchParams({
+                page: targetPage,
+                limit: limit,
+                status: type,
+            });
+            if (searchTerm) {
+                params.append('search', searchTerm);
+            }
+            if (failCountThreshold !== null && !isNaN(failCountThreshold)) {
+                params.append('fail_count_threshold', failCountThreshold);
+            }
+            return params;
+        };
+
+        let data = await fetchAPI(`/api/keys?${buildQuery(page).toString()}`);
+
+        // 若删除或重置导致当前页超出总页数，自动回退到最后一页
+        if (page > 1 && data && data.total_pages > 0 && page > data.total_pages) {
+            page = data.total_pages;
+            data = await fetchAPI(`/api/keys?${buildQuery(page).toString()}`);
         }
-        if (failCountThreshold !== null) {
-            params.append('fail_count_threshold', failCountThreshold);
+
+        const resolvedPage = (data && data.current_page) || page;
+        if (type === "valid") {
+            validCurrentPage = resolvedPage;
+        } else {
+            invalidCurrentPage = resolvedPage;
         }
 
-        const data = await fetchAPI(`/api/keys?${params.toString()}`);
-
-        listElement.innerHTML = ""; // Clear loading indicator
-
-        const keys = data.keys || {};
+        const fragment = document.createDocumentFragment();
+        const keys = (data && data.keys) || {};
         if (Object.keys(keys).length > 0) {
             Object.entries(keys).forEach(([key, fail_count]) => {
                 const listItem = createKeyListItem(key, fail_count, type);
-                listElement.appendChild(listItem);
+                fragment.appendChild(listItem);
             });
         } else {
-            listElement.innerHTML = `<li><div class="text-center py-4 col-span-full">No keys found.</div></li>`;
+            const emptyLi = document.createElement("li");
+            emptyLi.className = "col-span-full";
+            emptyLi.innerHTML = `<div class="text-center py-4 col-span-full">No keys found.</div>`;
+            fragment.appendChild(emptyLi);
         }
 
-        setupPaginationControls(type, data.current_page, data.total_pages);
+        listElement.innerHTML = "";
+        listElement.appendChild(fragment);
+
+        // 若当前卡片处于展开状态且带有固定内联 maxHeight，释放高度以自适应新列表
+        const keyContent = listElement.closest(".key-content");
+        if (keyContent && !keyContent.classList.contains("collapsed") && keyContent.style.maxHeight) {
+            keyContent.style.maxHeight = "";
+        }
+
+        setupPaginationControls(type, resolvedPage, (data && data.total_pages) || 1);
         updateBatchActions(type);
 
     } catch (error) {
         console.error(`Error fetching ${type} keys:`, error);
-        listElement.innerHTML = `<li><div class="text-center py-4 text-red-500 col-span-full">Error loading keys.</div></li>`;
+        if (!useSmoothTransition) {
+            listElement.innerHTML = `<li><div class="text-center py-4 text-red-500 col-span-full">Error loading keys.</div></li>`;
+        }
+    } finally {
+        listElement.style.opacity = "1";
+        listElement.style.pointerEvents = "";
     }
 }
 
@@ -1436,6 +1595,7 @@ function initializeDropdownMenu() {
 
 // --- Chart: API success/failure over time ---
 let apiStatsChart = null;
+let currentChartPeriod = '1h';
 
 function buildChartConfig(labels, successData, failureData) {
   return {
@@ -1540,17 +1700,22 @@ function bucketizeDetails(period, details) {
   return { labels, successData, failureData };
 }
 
-async function renderApiChart(period) {
+async function renderApiChart(period = currentChartPeriod) {
+  currentChartPeriod = period;
   const canvas = document.getElementById('apiStatsChart');
   if (!canvas || typeof Chart === 'undefined') return;
   try {
     const details = await fetchPeriodDetails(period);
     const { labels, successData, failureData } = bucketizeDetails(period, details || []);
-    const cfg = buildChartConfig(labels, successData, failureData);
     if (apiStatsChart) {
-      apiStatsChart.destroy();
+      apiStatsChart.data.labels = labels;
+      apiStatsChart.data.datasets[0].data = successData;
+      apiStatsChart.data.datasets[1].data = failureData;
+      apiStatsChart.update();
+    } else {
+      const cfg = buildChartConfig(labels, successData, failureData);
+      apiStatsChart = new Chart(canvas.getContext('2d'), cfg);
     }
-    apiStatsChart = new Chart(canvas.getContext('2d'), cfg);
   } catch (e) {
     console.error('Failed to render chart:', e);
   }
@@ -1568,14 +1733,25 @@ function getLimit() {
   return Math.min(1000, Math.max(1, v));
 }
 
-async function fetchAndRenderAttentionKeys(statusCode = 429, limit = 10) {
+async function fetchAndRenderAttentionKeys(statusCode = 429, limit = 10, options = {}) {
   const listEl = document.getElementById('attentionKeysList');
   if (!listEl) return;
+  const useSmooth = Boolean(options && options.smooth) || listEl.children.length > 0;
+  if (useSmooth) {
+    listEl.style.transition = 'opacity 0.2s ease';
+    listEl.style.opacity = '0.55';
+    listEl.style.pointerEvents = 'none';
+  }
   try {
     const data = await fetchAPI(`/api/stats/attention-keys?status_code=${statusCode}&limit=${limit}`);
-    listEl.innerHTML = '';
+    const fragment = document.createDocumentFragment();
     if (!data || (Array.isArray(data) && data.length === 0) || data.error) {
-      listEl.innerHTML = '<li class="text-center text-gray-500 py-2">暂无需要注意的Key</li>';
+      const emptyLi = document.createElement('li');
+      emptyLi.className = 'text-center text-gray-500 py-2';
+      emptyLi.textContent = '暂无需要注意的Key';
+      fragment.appendChild(emptyLi);
+      listEl.innerHTML = '';
+      listEl.appendChild(fragment);
       updateBatchActions('attention');
       return;
     }
@@ -1607,12 +1783,17 @@ async function fetchAndRenderAttentionKeys(statusCode = 429, limit = 10) {
       if (checkbox) {
         checkbox.addEventListener('change', () => updateBatchActions('attention'));
       }
-      listEl.appendChild(li);
+      fragment.appendChild(li);
     });
+    listEl.innerHTML = '';
+    listEl.appendChild(fragment);
     updateBatchActions('attention');
   } catch (e) {
     listEl.innerHTML = `<li class="text-center text-red-500 py-2">加载失败: ${e.message}</li>`;
     updateBatchActions('attention');
+  } finally {
+    listEl.style.opacity = '1';
+    listEl.style.pointerEvents = '';
   }
 }
 

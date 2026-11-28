@@ -3,7 +3,7 @@
 """
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from app.config.config import settings
@@ -211,6 +211,36 @@ def setup_api_stats_routes(app: FastAPI) -> None:
     Args:
         app: FastAPI应用程序实例
     """
+
+    @app.get("/api/stats/summary")
+    async def api_stats_summary(request: Request):
+        """获取监控面板顶部的密钥统计与 API 调用统计汇总数据（供前端无刷新局部同步）"""
+        try:
+            auth_token = request.cookies.get("auth_token")
+            if not auth_token or not verify_auth_token(auth_token):
+                logger.warning("Unauthorized access attempt to API stats summary")
+                return JSONResponse(status_code=401, content={"error": "Unauthorized"})
+
+            key_manager = await get_key_manager_instance()
+            keys_status = await key_manager.get_keys_by_status()
+            valid_key_count = len(keys_status.get("valid_keys", []))
+            invalid_key_count = len(keys_status.get("invalid_keys", []))
+            total_keys = valid_key_count + invalid_key_count
+
+            stats_service = StatsService()
+            api_stats = await stats_service.get_api_usage_stats()
+
+            return {
+                "total_keys": total_keys,
+                "valid_key_count": valid_key_count,
+                "invalid_key_count": invalid_key_count,
+                "api_stats": api_stats,
+            }
+        except Exception as e:
+            logger.error(f"Error fetching API stats summary: {str(e)}")
+            return JSONResponse(
+                status_code=500, content={"error": "Internal server error"}
+            )
 
     @app.get("/api/stats/details")
     async def api_stats_details(request: Request, period: str):

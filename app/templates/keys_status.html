@@ -1137,7 +1137,7 @@ endblock %} {% block head_extra_styles %}
 <!-- Chart.js for time-series chart -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
 <!-- Load page script with defer to guarantee DOM is ready and keep execution order -->
-<script src="/static/js/keys_status.js" defer></script>
+<script src="{{ static_url('js/keys_status.js') }}" defer></script>
 {% endblock %} {% block content %}
 <div class="container max-w-6xl mx-auto px-4">
   <!-- Increased max-width -->
@@ -1220,21 +1220,21 @@ endblock %} {% block head_extra_styles %}
             <i class="fas fa-key"></i>
             <span>密钥统计</span>
           </h3>
-          <span class="text-xs text-gray-500">总计: {{ total_keys }}</span>
+          <span id="totalKeysHeader" class="text-xs text-gray-500">总计: {{ total_keys }}</span>
         </div>
         <div class="stats-grid">
           <div class="stat-item stat-primary" title="总密钥数">
-            <div class="stat-value">{{ total_keys }}</div>
+            <div id="totalKeysValue" class="stat-value">{{ total_keys }}</div>
             <div class="stat-label">总密钥数</div>
             <i class="stat-icon fas fa-key"></i>
           </div>
           <div class="stat-item stat-success" title="有效密钥">
-            <div class="stat-value">{{ valid_key_count }}</div>
+            <div id="validKeysValue" class="stat-value">{{ valid_key_count }}</div>
             <div class="stat-label">有效密钥</div>
             <i class="stat-icon fas fa-check-circle"></i>
           </div>
           <div class="stat-item stat-danger" title="无效密钥">
-            <div class="stat-value">{{ invalid_key_count }}</div>
+            <div id="invalidKeysValue" class="stat-value">{{ invalid_key_count }}</div>
             <div class="stat-label">无效密钥</div>
             <i class="stat-icon fas fa-times-circle"></i>
           </div>
@@ -1248,48 +1248,52 @@ endblock %} {% block head_extra_styles %}
             <i class="fas fa-chart-line"></i>
             <span>API调用统计</span>
           </h3>
-          <span class="text-xs text-gray-500"
+          <span id="callsMonthHeader" class="text-xs text-gray-500"
             >本月: {{ api_stats.calls_month.total }}</span
           >
         </div>
         <div class="stats-grid">
           <div
+            id="calls1mCard"
             class="stat-item stat-warning cursor-pointer hover:bg-amber-100"
             title="点击查看1分钟内调用详情"
             data-period="1m"
             onclick="showApiCallDetails('1m', '{{ api_stats.calls_1m.total }}', '{{ api_stats.calls_1m.success }}', '{{ api_stats.calls_1m.failure }}')"
           >
-            <div class="stat-value">{{ api_stats.calls_1m.total }}</div>
+            <div id="calls1mValue" class="stat-value">{{ api_stats.calls_1m.total }}</div>
             <div class="stat-label">1分钟调用</div>
             <i class="stat-icon fas fa-stopwatch"></i>
           </div>
           <div
+            id="calls1hCard"
             class="stat-item stat-info cursor-pointer hover:bg-blue-100"
             title="点击查看1小时内调用详情"
             data-period="1h"
             onclick="showApiCallDetails('1h', '{{ api_stats.calls_1h.total }}', '{{ api_stats.calls_1h.success }}', '{{ api_stats.calls_1h.failure }}')"
           >
-            <div class="stat-value">{{ api_stats.calls_1h.total }}</div>
+            <div id="calls1hValue" class="stat-value">{{ api_stats.calls_1h.total }}</div>
             <div class="stat-label">1小时调用</div>
             <i class="stat-icon fas fa-hourglass-half"></i>
           </div>
           <div
+            id="calls24hCard"
             class="stat-item stat-primary cursor-pointer hover:bg-indigo-100"
             title="点击查看24小时内调用详情"
             data-period="24h"
             onclick="showApiCallDetails('24h', '{{ api_stats.calls_24h.total }}', '{{ api_stats.calls_24h.success }}', '{{ api_stats.calls_24h.failure }}')"
           >
-            <div class="stat-value">{{ api_stats.calls_24h.total }}</div>
+            <div id="calls24hValue" class="stat-value">{{ api_stats.calls_24h.total }}</div>
             <div class="stat-label">24小时调用</div>
             <i class="stat-icon fas fa-calendar-day"></i>
           </div>
           <div
+            id="callsTodayCard"
             class="stat-item stat-success cursor-pointer hover:bg-emerald-100"
             title="点击查看本日调用详情&#10;(美西太平洋时间0点重置)"
             data-period="today"
             onclick="showApiCallDetails('today', '{{ api_stats.calls_today.total }}', '{{ api_stats.calls_today.success }}', '{{ api_stats.calls_today.failure }}')"
           >
-            <div class="stat-value">{{ api_stats.calls_today.total }}</div>
+            <div id="callsTodayValue" class="stat-value">{{ api_stats.calls_today.total }}</div>
             <div class="stat-label">本日调用</div>
             <i class="stat-icon fas fa-calendar-check"></i>
           </div>
@@ -1395,7 +1399,7 @@ endblock %} {% block head_extra_styles %}
           <!-- Prevent shrinking -->
           <i class="fas fa-chevron-down toggle-icon text-primary-600"></i>
           <i class="fas fa-check-circle text-success-500"></i>
-          <h2 class="text-lg font-semibold whitespace-nowrap">
+          <h2 id="validKeysListTitle" class="text-lg font-semibold whitespace-nowrap">
             有效密钥列表 ({{ valid_key_count }})
           </h2>
         </div>
@@ -1554,7 +1558,7 @@ endblock %} {% block head_extra_styles %}
           <!-- Prevent shrinking -->
           <i class="fas fa-chevron-down toggle-icon text-primary-600"></i>
           <i class="fas fa-times-circle text-danger-500"></i>
-          <h2 class="text-lg font-semibold whitespace-nowrap">
+          <h2 id="invalidKeysListTitle" class="text-lg font-semibold whitespace-nowrap">
             无效密钥列表 ({{ invalid_key_count }})
           </h2>
         </div>

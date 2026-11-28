@@ -68,6 +68,52 @@ const cancelModelHelperBtn = document.getElementById("cancelModelHelperBtn");
 
 let cachedModelsList = null;
 let currentModelHelperTarget = null; // { type: 'input'/'array', target: elementOrIdOrKey }
+let isConfigLoaded = false;
+let isConfigSaving = false;
+
+/**
+ * 更新保存与重置配置按钮的可用状态和文案，防止未加载完成或异常时误保存覆盖配置
+ * @param {'loading'|'ready'|'saving'|'resetting'|'error'} state
+ */
+function updateConfigActionButtonsState(state) {
+  const saveBtn = document.getElementById("saveBtn");
+  const resetBtn = document.getElementById("resetBtn");
+
+  const setBtnDisabled = (btn, disabled) => {
+    if (!btn) return;
+    btn.disabled = disabled;
+    if (disabled) {
+      btn.classList.add("opacity-50", "cursor-not-allowed");
+    } else {
+      btn.classList.remove("opacity-50", "cursor-not-allowed");
+    }
+  };
+
+  if (state === "loading") {
+    setBtnDisabled(saveBtn, true);
+    setBtnDisabled(resetBtn, true);
+    if (saveBtn) saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 配置加载中...';
+    if (resetBtn) resetBtn.innerHTML = '<i class="fas fa-undo"></i> 重置配置';
+  } else if (state === "ready") {
+    setBtnDisabled(saveBtn, false);
+    setBtnDisabled(resetBtn, false);
+    if (saveBtn) saveBtn.innerHTML = '<i class="fas fa-save"></i> 保存配置';
+    if (resetBtn) resetBtn.innerHTML = '<i class="fas fa-undo"></i> 重置配置';
+  } else if (state === "saving") {
+    setBtnDisabled(saveBtn, true);
+    setBtnDisabled(resetBtn, true);
+    if (saveBtn) saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 保存中...';
+  } else if (state === "resetting") {
+    setBtnDisabled(saveBtn, true);
+    setBtnDisabled(resetBtn, true);
+    if (resetBtn) resetBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 重置中...';
+  } else if (state === "error") {
+    setBtnDisabled(saveBtn, true);
+    setBtnDisabled(resetBtn, true);
+    if (saveBtn) saveBtn.innerHTML = '<i class="fas fa-exclamation-triangle"></i> 加载失败(禁止保存)';
+    if (resetBtn) resetBtn.innerHTML = '<i class="fas fa-undo"></i> 重置配置';
+  }
+}
 
 // Modal Control Functions
 function openModal(modalElement) {
@@ -707,9 +753,11 @@ function generateUUID() {
  * Initializes the configuration by fetching it from the server and populating the form.
  */
 async function initConfig() {
+  isConfigLoaded = false;
+  updateConfigActionButtonsState("loading");
   try {
     showNotification("正在加载配置...", "info");
-    const response = await fetch("/api/config");
+    const response = await fetch("/api/config", { cache: "no-store" });
 
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
@@ -880,50 +928,17 @@ async function initConfig() {
       toggleProviderConfig("smms");
     }
 
+    isConfigLoaded = true;
+    updateConfigActionButtonsState("ready");
     showNotification("配置加载成功", "success");
   } catch (error) {
+    isConfigLoaded = false;
+    updateConfigActionButtonsState("error");
     console.error("加载配置失败:", error);
-    showNotification("加载配置失败: " + error.message, "error");
-
-    // 加载失败时，使用默认配置
-    const defaultConfig = {
-      API_KEYS: [""],
-      ALLOWED_TOKENS: [""],
-      IMAGE_MODELS: ["gemini-1.5-pro-latest"],
-      SEARCH_MODELS: ["gemini-1.5-flash-latest"],
-      FILTERED_MODELS: ["gemini-1.0-pro-latest"],
-      UPLOAD_PROVIDER: "smms",
-      PROXIES: [],
-      VERTEX_API_KEYS: [], // 确保默认值存在
-      VERTEX_EXPRESS_BASE_URL: "", // 确保默认值存在
-      THINKING_MODELS: [],
-      THINKING_BUDGET_MAP: {},
-      CUSTOM_HEADERS: {},
-      AUTO_DELETE_ERROR_LOGS_ENABLED: false,
-      AUTO_DELETE_ERROR_LOGS_DAYS: 7, // 新增默认值
-      AUTO_DELETE_REQUEST_LOGS_ENABLED: false, // 新增默认值
-      AUTO_DELETE_REQUEST_LOGS_DAYS: 30, // 新增默认值
-      RECORD_SUCCESS_LOG_DETAIL_ENABLED: true,
-      SUCCESS_LOG_MAX_RECORDS: 300,
-      RETRY_INTERVALS: "",
-      // --- 新增：处理假流式配置的默认值 ---
-      FAKE_STREAM_ENABLED: false,
-      GEMINI_FAKE_STREAM_ENABLED: false,
-      FAKE_STREAM_CHECK_FINISH_REASON: false,
-      FAKE_STREAM_WAIT_UPSTREAM_ENABLED: false,
-      FAKE_STREAM_MAX_WAIT_SECONDS: 5,
-      FAKE_STREAM_EMPTY_DATA_INTERVAL_SECONDS: 5,
-      FAKE_STREAM_UPSTREAM_STREAMING: false,
-      FAKE_STREAM_STREAMING_TIMEOUT_SECONDS: 120,
-      // --- 结束：处理假流式配置的默认值 ---
-    };
-
-    populateForm(defaultConfig);
-    if (configForm) {
-      // Ensure form exists
-      initializeSensitiveFields(); // Call initializeSensitiveFields to handle initial masking
-    }
-    toggleProviderConfig("smms");
+    showNotification(
+      "加载配置失败，已锁定保存按钮以防数据丢失，请刷新重试: " + error.message,
+      "error"
+    );
   }
 }
 
@@ -2291,9 +2306,64 @@ async function startScheduler() {
 }
 
 /**
+ * 校验处于 JSON 视图模式下的错误分类规则语法是否合法
+ * @returns {{ valid: boolean, error?: string }}
+ */
+function validateErrorRulesBeforeSave() {
+  const ruleMeta = [
+    { key: "ERROR_RULES_WHITELIST", label: "白名单错误类型" },
+    { key: "ERROR_RULES_MODEL_LEVEL", label: "模型级错误类型" },
+    { key: "ERROR_RULES_GLOBAL_LEVEL", label: "全局错误类型" },
+  ];
+
+  for (const { key, label } of ruleMeta) {
+    const jsonContainer = document.getElementById(`ruleJsonContainer_${key}`);
+    const isJsonView = jsonContainer && !jsonContainer.classList.contains("hidden");
+    if (isJsonView) {
+      const jsonTextarea = document.getElementById(`ruleJson_${key}`);
+      const rawJson = jsonTextarea ? jsonTextarea.value.trim() : "";
+      if (rawJson) {
+        try {
+          const parsed = JSON.parse(rawJson);
+          if (!Array.isArray(parsed)) {
+            return {
+              valid: false,
+              error: `${label} 的 JSON 必须是数组格式 [ {...} ]`,
+            };
+          }
+        } catch (err) {
+          return {
+            valid: false,
+            error: `${label} 的 JSON 语法有误: ${err.message}`,
+          };
+        }
+      }
+    }
+  }
+  return { valid: true };
+}
+
+/**
  * Saves the current configuration to the server.
  */
 async function saveConfig() {
+  if (!isConfigLoaded) {
+    showNotification("配置尚未加载完成或加载失败，禁止保存以防数据丢失", "warning");
+    return;
+  }
+  if (isConfigSaving) {
+    return;
+  }
+
+  const ruleValidation = validateErrorRulesBeforeSave();
+  if (!ruleValidation.valid) {
+    showNotification(ruleValidation.error, "error");
+    return;
+  }
+
+  isConfigSaving = true;
+  updateConfigActionButtonsState("saving");
+
   try {
     const formData = collectFormData();
 
@@ -2332,6 +2402,9 @@ async function saveConfig() {
     // 移除居中的 saveStatus 提示
 
     showNotification("保存配置失败: " + error.message, "error");
+  } finally {
+    isConfigSaving = false;
+    updateConfigActionButtonsState(isConfigLoaded ? "ready" : "error");
   }
 }
 
@@ -2344,6 +2417,11 @@ function resetConfig(event) {
   if (event) {
     event.preventDefault();
     event.stopPropagation();
+  }
+
+  if (!isConfigLoaded || isConfigSaving) {
+    showNotification("配置尚未加载完成或正在操作中，请稍候", "warning");
+    return;
   }
 
   console.log(
@@ -2374,6 +2452,10 @@ function resetConfig(event) {
  * Executes the actual configuration reset after confirmation.
  */
 async function executeReset() {
+  if (isConfigSaving) return;
+  isConfigSaving = true;
+  updateConfigActionButtonsState("resetting");
+
   try {
     showNotification("正在重置配置...", "info");
 
@@ -2405,6 +2487,7 @@ async function executeReset() {
         }
       });
     }
+    isConfigLoaded = true;
     showNotification("配置已重置为默认值", "success");
 
     // 3. 启动新的定时任务
@@ -2414,6 +2497,9 @@ async function executeReset() {
     showNotification("重置配置失败: " + error.message, "error");
     // 重置失败时，也尝试重启定时任务
     await startScheduler();
+  } finally {
+    isConfigSaving = false;
+    updateConfigActionButtonsState(isConfigLoaded ? "ready" : "error");
   }
 }
 
@@ -2444,12 +2530,27 @@ function showNotification(message, type = "info") {
 }
 
 /**
- * Refreshes the current page.
+ * Refreshes the configuration smoothly without reloading the whole page.
  * @param {HTMLButtonElement} [button] - The button that triggered the refresh (to show loading state).
  */
-function refreshPage(button) {
-  if (button) button.classList.add("loading");
-  location.reload();
+async function refreshPage(button) {
+  if (isConfigSaving) return;
+  const icon = button ? button.querySelector("i") : null;
+  if (button) {
+    button.classList.add("loading");
+    button.disabled = true;
+  }
+  if (icon) icon.classList.add("fa-spin");
+
+  try {
+    await initConfig();
+  } finally {
+    if (icon) icon.classList.remove("fa-spin");
+    if (button) {
+      button.classList.remove("loading");
+      button.disabled = false;
+    }
+  }
 }
 
 /**
@@ -3107,15 +3208,17 @@ function collectErrorRules(ruleKey) {
   // 如果处于 JSON 视图模式，优先从 JSON textarea 解析
   if (isJsonView) {
     const jsonTextarea = document.getElementById(`ruleJson_${ruleKey}`);
-    if (jsonTextarea && jsonTextarea.value.trim()) {
-      try {
-        const parsed = JSON.parse(jsonTextarea.value.trim());
-        if (Array.isArray(parsed)) {
-          return parsed;
-        }
-      } catch (err) {
-        console.warn(`JSON parse error for ${ruleKey}, falling back to table view`, err);
+    const rawJson = jsonTextarea ? jsonTextarea.value.trim() : "";
+    if (!rawJson) {
+      return [];
+    }
+    try {
+      const parsed = JSON.parse(rawJson);
+      if (Array.isArray(parsed)) {
+        return parsed;
       }
+    } catch (err) {
+      console.warn(`JSON parse error for ${ruleKey}, falling back to table view`, err);
     }
   }
 

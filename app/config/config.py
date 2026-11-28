@@ -226,22 +226,31 @@ def _parse_db_value(key: str, db_value: str, target_type: Type) -> Any:
                     f"Could not parse '{db_value}' as List[str] for key '{key}', falling back to comma split or empty list."
                 )
                 return [item.strip() for item in db_value.split(",") if item.strip()]
-            # 处理 List[Dict[str, str]]
+            # 处理 List[Dict[str, str]] 或 List[Dict[str, Any]]
             elif args and get_origin(args[0]) is dict:
+                dict_args = get_args(args[0])
+                require_str_values = len(dict_args) >= 2 and dict_args[1] is str
                 try:
                     parsed = json.loads(db_value)
                     if isinstance(parsed, list):
-                        valid = all(
-                            isinstance(item, dict)
-                            and all(isinstance(k, str) for k in item.keys())
-                            and all(isinstance(v, str) for v in item.values())
-                            for item in parsed
-                        )
+                        if require_str_values:
+                            valid = all(
+                                isinstance(item, dict)
+                                and all(isinstance(k, str) for k in item.keys())
+                                and all(isinstance(v, str) for v in item.values())
+                                for item in parsed
+                            )
+                        else:
+                            valid = all(
+                                isinstance(item, dict)
+                                and all(isinstance(k, str) for k in item.keys())
+                                for item in parsed
+                            )
                         if valid:
                             return parsed
                         else:
                             logger.warning(
-                                f"Invalid structure in List[Dict[str, str]] for key '{key}'. Value: {db_value}"
+                                f"Invalid structure in {target_type} for key '{key}'. Value: {db_value}"
                             )
                             return []
                     else:
@@ -251,12 +260,12 @@ def _parse_db_value(key: str, db_value: str, target_type: Type) -> Any:
                         return []
                 except json.JSONDecodeError:
                     logger.error(
-                        f"Could not parse '{db_value}' as JSON for List[Dict[str, str]] for key '{key}'. Returning empty list."
+                        f"Could not parse '{db_value}' as JSON for {target_type} for key '{key}'. Returning empty list."
                     )
                     return []
                 except Exception as e:
                     logger.error(
-                        f"Error parsing List[Dict[str, str]] for key '{key}': {e}. Value: {db_value}. Returning empty list."
+                        f"Error parsing {target_type} for key '{key}': {e}. Value: {db_value}. Returning empty list."
                     )
                     return []
         # 处理 Dict 类型
@@ -429,11 +438,12 @@ async def sync_initial_settings():
                     f"Database setting '{key}' not found in Settings model definition. Ignoring."
                 )
 
-        # 如果内存中有更新，重新验证 Pydantic 模型（可选但推荐）
+        # 如果内存中有更新，重新验证 Pydantic 模型（原地更新属性以保持全局 settings 引用一致）
         if updated_in_memory:
             try:
-                # 重新加载以确保类型转换和验证
-                settings = Settings(**settings.model_dump())
+                validated_settings = Settings(**settings.model_dump())
+                for k, v in validated_settings.model_dump().items():
+                    setattr(settings, k, v)
                 logger.info(
                     "Settings object re-validated after merging database values."
                 )
