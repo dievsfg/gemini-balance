@@ -636,6 +636,32 @@ endblock %} {% block head_extra_styles %}
     background-color: rgba(255, 255, 255, 1) !important;
   }
 
+  /* 自动刷新开关按钮：沿用右侧手动刷新按钮底色样式，仅图标变灰（未开启）/ 变蓝（已开启） */
+  #autoRefreshToggleBtn.bg-white.bg-opacity-20 {
+    color: #9ca3af !important;
+  }
+
+  #autoRefreshToggleBtn.bg-white.bg-opacity-20:hover {
+    color: #6b7280 !important;
+  }
+
+  #autoRefreshToggleBtn.bg-white.bg-opacity-20.is-active {
+    color: #3b82f6 !important;
+  }
+
+  #autoRefreshToggleBtn.bg-white.bg-opacity-20.is-active:hover {
+    color: #2563eb !important;
+  }
+
+  #timezoneSelect,
+  #autoRefreshIntervalSelect {
+    height: 2rem !important;
+    font-size: 0.75rem !important;
+    line-height: 1rem !important;
+    padding: 0.25rem 0.5rem !important;
+    border-radius: 0.5rem !important;
+  }
+
   /* Fix batch actions area purple background */
   #validBatchActions, #invalidBatchActions {
     background-color: rgba(249, 250, 251, 0.95) !important; /* light gray */
@@ -1141,36 +1167,96 @@ endblock %} {% block head_extra_styles %}
 {% endblock %} {% block content %}
 <div class="container max-w-6xl mx-auto px-4">
   <!-- Increased max-width -->
-  <div class="glass-card rounded-2xl shadow-xl p-6 md:p-8">
-    <div class="absolute top-6 right-6 flex items-center gap-3">
-      <!-- 手动刷新按钮 -->
-      <button
-        class="bg-white bg-opacity-20 hover:bg-opacity-30 rounded-full w-8 h-8 flex items-center justify-center text-primary-600 transition-all duration-300"
-        onclick="refreshPage(this)"
-        title="手动刷新"
-      >
-        <i class="fas fa-sync-alt"></i>
-      </button>
-      <!-- 下拉菜单按钮 -->
-      <div class="dropdown-toggle relative">
-        <button
-          id="dropdownMenuButton"
-          class="bg-white bg-opacity-20 hover:bg-opacity-30 rounded-full w-8 h-8 flex items-center justify-center text-primary-600 transition-all duration-300"
-          onclick="toggleDropdownMenu()"
-          title="更多操作"
+  <div class="glass-card relative rounded-2xl shadow-xl p-6 md:p-8">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-4 md:mb-0">
+      <!-- 左上角：显示时区选择器（仅保存在当前浏览器 localStorage） -->
+      <div class="flex items-center gap-1.5 md:absolute md:top-6 md:left-6 z-20">
+        <i class="fas fa-globe text-gray-500 text-xs" title="显示时区"></i>
+        <select
+          id="timezoneSelect"
+          aria-label="显示时区"
+          title="选择监控面板显示时区（仅保存在浏览器本地）"
+          class="h-8 text-xs rounded-lg px-2 py-1 border border-gray-200 bg-white/90 text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
         >
-          <i class="fas fa-ellipsis-v"></i>
+          <option value="auto">自动 (跟随浏览器)</option>
+          <option value="Asia/Shanghai">UTC+8 北京 / 上海</option>
+          <option value="Asia/Tokyo">UTC+9 东京</option>
+          <option value="Asia/Singapore">UTC+8 新加坡</option>
+          <option value="UTC">UTC+0 协调世界时</option>
+          <option value="Europe/London">伦敦 (UTC+0/+1)</option>
+          <option value="Europe/Berlin">柏林 / 巴黎 (UTC+1/+2)</option>
+          <option value="America/New_York">美东 / 纽约 (UTC-5/-4)</option>
+          <option value="America/Chicago">美中 / 芝加哥 (UTC-6/-5)</option>
+          <option value="America/Los_Angeles">美西 / 洛杉矶 (UTC-8/-7)</option>
+        </select>
+      </div>
+
+      <!-- 右上角：自动刷新按钮 + 间隔下拉框 + 手动刷新按钮 + 更多操作 -->
+      <div class="flex items-center gap-2 ml-auto md:absolute md:top-6 md:right-6 z-20">
+        <!-- 自动刷新开关按钮（样式对齐右侧手动刷新，仅图标颜色区分：灰色未开启，蓝色已开启） -->
+        <button
+          id="autoRefreshToggleBtn"
+          type="button"
+          class="bg-white bg-opacity-20 hover:bg-opacity-30 rounded-full w-8 h-8 flex items-center justify-center transition-all duration-300"
+          onclick="toggleAutoRefresh()"
+          title="自动刷新：未开启（点击开启）"
+          aria-label="切换自动刷新"
+          aria-pressed="false"
+        >
+          <svg
+            class="w-4 h-4 auto-refresh-icon"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M 14.149 4.971 A 1.45 1.45 0 0 1 14.997 2.198 A 10.25 10.25 0 0 1 21.853 9.175 L 23.199 8.789 L 20.79 13.392 L 17.72 10.36 L 19.065 9.974 A 7.35 7.35 0 0 0 14.149 4.971 Z" />
+            <path transform="rotate(120 12 12)" d="M 14.149 4.971 A 1.45 1.45 0 0 1 14.997 2.198 A 10.25 10.25 0 0 1 21.853 9.175 L 23.199 8.789 L 20.79 13.392 L 17.72 10.36 L 19.065 9.974 A 7.35 7.35 0 0 0 14.149 4.971 Z" />
+            <path transform="rotate(240 12 12)" d="M 14.149 4.971 A 1.45 1.45 0 0 1 14.997 2.198 A 10.25 10.25 0 0 1 21.853 9.175 L 23.199 8.789 L 20.79 13.392 L 17.72 10.36 L 19.065 9.974 A 7.35 7.35 0 0 0 14.149 4.971 Z" />
+          </svg>
         </button>
-        <!-- 下拉菜单 -->
-        <div id="dropdownMenu" class="dropdown-menu">
-          <button class="dropdown-item" onclick="copyAllKeys()">
-            <i class="fas fa-copy"></i>
-            <span>复制全部密钥</span>
+        <!-- 自动刷新间隔下拉框 -->
+        <select
+          id="autoRefreshIntervalSelect"
+          aria-label="自动刷新间隔"
+          title="选择自动刷新间隔"
+          class="h-8 text-xs rounded-lg px-2 py-1 border border-gray-200 bg-white/90 text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+        >
+          <option value="5">5秒</option>
+          <option value="15">15秒</option>
+          <option value="30" selected>30秒</option>
+          <option value="45">45秒</option>
+          <option value="60">60秒</option>
+          <option value="90">90秒</option>
+        </select>
+        <!-- 手动刷新按钮 -->
+        <button
+          class="bg-white bg-opacity-20 hover:bg-opacity-30 rounded-full w-8 h-8 flex items-center justify-center text-primary-600 transition-all duration-300"
+          onclick="refreshPage(this)"
+          title="手动刷新"
+        >
+          <i class="fas fa-sync-alt"></i>
+        </button>
+        <!-- 下拉菜单按钮 -->
+        <div class="dropdown-toggle relative">
+          <button
+            id="dropdownMenuButton"
+            class="bg-white bg-opacity-20 hover:bg-opacity-30 rounded-full w-8 h-8 flex items-center justify-center text-primary-600 transition-all duration-300"
+            onclick="toggleDropdownMenu()"
+            title="更多操作"
+          >
+            <i class="fas fa-ellipsis-v"></i>
           </button>
-          <button class="dropdown-item" onclick="verifyAllKeys()">
-            <i class="fas fa-check-double"></i>
-            <span>验证所有密钥</span>
-          </button>
+          <!-- 下拉菜单 -->
+          <div id="dropdownMenu" class="dropdown-menu">
+            <button class="dropdown-item" onclick="copyAllKeys()">
+              <i class="fas fa-copy"></i>
+              <span>复制全部密钥</span>
+            </button>
+            <button class="dropdown-item" onclick="verifyAllKeys()">
+              <i class="fas fa-check-double"></i>
+              <span>验证所有密钥</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

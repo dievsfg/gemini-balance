@@ -1,15 +1,92 @@
 // 错误日志页面JavaScript (Updated for new structure, no Bootstrap)
 
+const DISPLAY_TIMEZONE_STORAGE_KEY = "gb_display_timezone";
+const FIXED_TIMEZONE_OFFSETS_MINUTES = {
+  UTC: 0,
+  "Asia/Shanghai": 480,
+  "Asia/Hong_Kong": 480,
+  "Asia/Taipei": 480,
+  "Asia/Singapore": 480,
+  "Asia/Tokyo": 540,
+  "Asia/Seoul": 540,
+};
+
+function getStoredDisplayTimezone() {
+  try {
+    return localStorage.getItem(DISPLAY_TIMEZONE_STORAGE_KEY) || "auto";
+  } catch (_) {
+    return "auto";
+  }
+}
+
 function formatDateTime(ts) {
   if (!ts) return "N/A";
-  const d = new Date(ts);
+  const normalized =
+    typeof ts === "string" ? ts.trim().replace(/(\.\d{3})\d+/, "$1") : ts;
+  const d = new Date(normalized);
   if (isNaN(d.getTime())) return "N/A";
-  const YYYY = d.getFullYear();
-  const MM = String(d.getMonth() + 1).padStart(2, "0");
-  const DD = String(d.getDate()).padStart(2, "0");
-  const HH = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
-  const ss = String(d.getSeconds()).padStart(2, "0");
+
+  const timeZone = getStoredDisplayTimezone();
+  let year, month, day, hour, minute, second;
+
+  if (!timeZone || timeZone === "auto") {
+    year = d.getFullYear();
+    month = d.getMonth() + 1;
+    day = d.getDate();
+    hour = d.getHours();
+    minute = d.getMinutes();
+    second = d.getSeconds();
+  } else if (
+    Object.prototype.hasOwnProperty.call(FIXED_TIMEZONE_OFFSETS_MINUTES, timeZone)
+  ) {
+    const shifted = new Date(
+      d.getTime() + FIXED_TIMEZONE_OFFSETS_MINUTES[timeZone] * 60000
+    );
+    year = shifted.getUTCFullYear();
+    month = shifted.getUTCMonth() + 1;
+    day = shifted.getUTCDate();
+    hour = shifted.getUTCHours();
+    minute = shifted.getUTCMinutes();
+    second = shifted.getUTCSeconds();
+  } else {
+    try {
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hourCycle: "h23",
+      }).formatToParts(d);
+      const map = {};
+      parts.forEach((p) => {
+        if (p.type !== "literal") map[p.type] = p.value;
+      });
+      year = parseInt(map.year, 10);
+      month = parseInt(map.month, 10);
+      day = parseInt(map.day, 10);
+      const h = parseInt(map.hour, 10);
+      hour = h === 24 ? 0 : h;
+      minute = parseInt(map.minute, 10);
+      second = parseInt(map.second, 10);
+    } catch (_) {
+      year = d.getFullYear();
+      month = d.getMonth() + 1;
+      day = d.getDate();
+      hour = d.getHours();
+      minute = d.getMinutes();
+      second = d.getSeconds();
+    }
+  }
+
+  const YYYY = year;
+  const MM = String(month).padStart(2, "0");
+  const DD = String(day).padStart(2, "0");
+  const HH = String(hour).padStart(2, "0");
+  const mm = String(minute).padStart(2, "0");
+  const ss = String(second).padStart(2, "0");
   return `${YYYY}-${MM}-${DD} ${HH}:${mm}:${ss}`;
 }
 

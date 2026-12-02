@@ -1,19 +1,137 @@
 // 统计数据可视化交互效果
 
+const DISPLAY_TIMEZONE_STORAGE_KEY = "gb_display_timezone";
+const AUTO_REFRESH_ENABLED_STORAGE_KEY = "gb_auto_refresh_enabled";
+const AUTO_REFRESH_INTERVAL_STORAGE_KEY = "gb_auto_refresh_interval";
+const ALLOWED_AUTO_REFRESH_INTERVALS = [5, 15, 30, 45, 60, 90];
+const FIXED_TIMEZONE_OFFSETS_MINUTES = {
+  UTC: 0,
+  "Asia/Shanghai": 480,
+  "Asia/Hong_Kong": 480,
+  "Asia/Taipei": 480,
+  "Asia/Singapore": 480,
+  "Asia/Tokyo": 540,
+  "Asia/Seoul": 540,
+};
+
+function getStoredDisplayTimezone() {
+  try {
+    return localStorage.getItem(DISPLAY_TIMEZONE_STORAGE_KEY) || "auto";
+  } catch (_) {
+    return "auto";
+  }
+}
+
+function setStoredDisplayTimezone(tz) {
+  try {
+    localStorage.setItem(DISPLAY_TIMEZONE_STORAGE_KEY, tz || "auto");
+  } catch (_) {}
+}
+
+function normalizeIsoStringForParse(ts) {
+  if (typeof ts !== "string") return ts;
+  return ts.trim().replace(/(\.\d{3})\d+/, "$1");
+}
+
+function getBrowserOffsetLabel() {
+  const offsetMinutes = -new Date().getTimezoneOffset();
+  const sign = offsetMinutes >= 0 ? "+" : "-";
+  const abs = Math.abs(offsetMinutes);
+  const hours = Math.floor(abs / 60);
+  const mins = abs % 60;
+  return mins === 0
+    ? `UTC${sign}${hours}`
+    : `UTC${sign}${hours}:${String(mins).padStart(2, "0")}`;
+}
+
 /**
- * 统一使用 Date 本地时间字段格式化为 24 小时制 YYYY-MM-DD HH:mm:ss，
- * 确保与趋势图 bucketizeDetails 的本地时区读取一致，避免受浏览器 Intl/toLocaleString 时区或语言差异影响。
+ * 将时间戳解析为目标显示时区（默认 auto 跟随浏览器）的年月日时分秒字段。
  */
-function formatDateTime(ts) {
+function getTimePartsInZone(ts, timeZone = getStoredDisplayTimezone()) {
+  if (!ts) return null;
+  const normalized = normalizeIsoStringForParse(ts);
+  const d = new Date(normalized);
+  if (isNaN(d.getTime())) return null;
+
+  if (!timeZone || timeZone === "auto") {
+    return {
+      year: d.getFullYear(),
+      month: d.getMonth() + 1,
+      day: d.getDate(),
+      hour: d.getHours(),
+      minute: d.getMinutes(),
+      second: d.getSeconds(),
+      epochMs: d.getTime(),
+    };
+  }
+
+  if (Object.prototype.hasOwnProperty.call(FIXED_TIMEZONE_OFFSETS_MINUTES, timeZone)) {
+    const offsetMinutes = FIXED_TIMEZONE_OFFSETS_MINUTES[timeZone];
+    const shifted = new Date(d.getTime() + offsetMinutes * 60000);
+    return {
+      year: shifted.getUTCFullYear(),
+      month: shifted.getUTCMonth() + 1,
+      day: shifted.getUTCDate(),
+      hour: shifted.getUTCHours(),
+      minute: shifted.getUTCMinutes(),
+      second: shifted.getUTCSeconds(),
+      epochMs: d.getTime(),
+    };
+  }
+
+  try {
+    const formatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    });
+    const parts = formatter.formatToParts(d);
+    const map = {};
+    parts.forEach((p) => {
+      if (p.type !== "literal") map[p.type] = p.value;
+    });
+    const hourNum = parseInt(map.hour, 10);
+    return {
+      year: parseInt(map.year, 10),
+      month: parseInt(map.month, 10),
+      day: parseInt(map.day, 10),
+      hour: hourNum === 24 ? 0 : hourNum,
+      minute: parseInt(map.minute, 10),
+      second: parseInt(map.second, 10),
+      epochMs: d.getTime(),
+    };
+  } catch (_) {
+    return {
+      year: d.getFullYear(),
+      month: d.getMonth() + 1,
+      day: d.getDate(),
+      hour: d.getHours(),
+      minute: d.getMinutes(),
+      second: d.getSeconds(),
+      epochMs: d.getTime(),
+    };
+  }
+}
+
+/**
+ * 统一按选定时区格式化为 24 小时制 YYYY-MM-DD HH:mm:ss，
+ * 确保趋势图 bucketizeDetails 与所有弹窗时间显示严格一致。
+ */
+function formatDateTime(ts, timeZone = getStoredDisplayTimezone()) {
   if (!ts) return "N/A";
-  const d = new Date(ts);
-  if (isNaN(d.getTime())) return String(ts);
-  const YYYY = d.getFullYear();
-  const MM = String(d.getMonth() + 1).padStart(2, "0");
-  const DD = String(d.getDate()).padStart(2, "0");
-  const HH = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
-  const ss = String(d.getSeconds()).padStart(2, "0");
+  const parts = getTimePartsInZone(ts, timeZone);
+  if (!parts) return String(ts);
+  const YYYY = parts.year;
+  const MM = String(parts.month).padStart(2, "0");
+  const DD = String(parts.day).padStart(2, "0");
+  const HH = String(parts.hour).padStart(2, "0");
+  const mm = String(parts.minute).padStart(2, "0");
+  const ss = String(parts.second).padStart(2, "0");
   return `${YYYY}-${MM}-${DD} ${HH}:${mm}:${ss}`;
 }
 
@@ -1348,6 +1466,16 @@ async function fetchAndDisplayKeys(type, page = 1, options = {}) {
     const hasExistingItems = listElement.querySelectorAll("li[data-key]").length > 0;
     const useSmoothTransition = Boolean(options && options.smooth) || hasExistingItems;
 
+    // 刷新前记录当前勾选和明文展开状态，刷新后无缝还原
+    const previouslyCheckedKeys = new Set(getSelectedKeys(type));
+    const previouslyRevealedKeys = new Set();
+    listElement.querySelectorAll("li[data-key]").forEach((li) => {
+        const keyTextEl = li.querySelector(".key-text");
+        if (keyTextEl && keyTextEl.dataset.fullKey && keyTextEl.textContent === keyTextEl.dataset.fullKey) {
+            previouslyRevealedKeys.add(li.dataset.key);
+        }
+    });
+
     if (useSmoothTransition) {
         listElement.style.transition = "opacity 0.2s ease";
         listElement.style.opacity = "0.55";
@@ -1403,6 +1531,22 @@ async function fetchAndDisplayKeys(type, page = 1, options = {}) {
         if (Object.keys(keys).length > 0) {
             Object.entries(keys).forEach(([key, fail_count]) => {
                 const listItem = createKeyListItem(key, fail_count, type);
+                if (previouslyCheckedKeys.has(key)) {
+                    const cb = listItem.querySelector(".key-checkbox");
+                    if (cb) cb.checked = true;
+                    listItem.classList.add("selected");
+                }
+                if (previouslyRevealedKeys.has(key)) {
+                    const keyTextEl = listItem.querySelector(".key-text");
+                    const eyeBtn = listItem.querySelector('button[title="Show/Hide Key"]');
+                    const eyeIcon = eyeBtn ? eyeBtn.querySelector("i") : null;
+                    if (keyTextEl) keyTextEl.textContent = key;
+                    if (eyeIcon) {
+                        eyeIcon.classList.remove("fa-eye");
+                        eyeIcon.classList.add("fa-eye-slash");
+                    }
+                    if (eyeBtn) eyeBtn.title = "隐藏密钥";
+                }
                 fragment.appendChild(listItem);
             });
         } else {
@@ -1613,6 +1757,7 @@ function initializeDropdownMenu() {
 // --- Chart: API success/failure over time ---
 let apiStatsChart = null;
 let currentChartPeriod = '1h';
+let lastChartDetailsCache = { period: null, details: null };
 
 function buildChartConfig(labels, successData, failureData) {
   return {
@@ -1664,57 +1809,68 @@ async function fetchPeriodDetails(period) {
 function bucketizeDetails(period, details) {
   // details is expected to be an array of call records with fields: timestamp, status
   // Build buckets depending on period
+  const timeZone = getStoredDisplayTimezone();
   const buckets = new Map();
-  const addToBucket = (key, isSuccess) => {
-    if (!buckets.has(key)) buckets.set(key, { success: 0, failure: 0 });
+  const addToBucket = (key, isSuccess, epochMs) => {
+    if (!buckets.has(key)) {
+      buckets.set(key, { success: 0, failure: 0, minEpochMs: epochMs });
+    }
     const obj = buckets.get(key);
+    if (epochMs < obj.minEpochMs) obj.minEpochMs = epochMs;
     if (isSuccess) obj.success += 1; else obj.failure += 1;
   };
 
-  const toKey = (ts) => {
-    const d = new Date(ts);
+  const toKeyAndEpoch = (ts) => {
+    const parts = getTimePartsInZone(ts, timeZone);
+    if (!parts) return null;
+    const MM = String(parts.month).padStart(2, '0');
+    const DD = String(parts.day).padStart(2, '0');
+    const HH = String(parts.hour).padStart(2, '0');
+    const mm = String(parts.minute).padStart(2, '0');
+    const ss = String(parts.second).padStart(2, '0');
+    let key;
     if (period === '1m') {
-      // bucket by second within last minute
-      const mm = String(d.getMinutes()).padStart(2,'0');
-      const ss = String(d.getSeconds()).padStart(2,'0');
-      return `${mm}:${ss}`;
+      key = `${mm}:${ss}`;
     } else if (period === '1h') {
-      // bucket by minute
-      const HH = String(d.getHours()).padStart(2,'0');
-      const mm = String(d.getMinutes()).padStart(2,'0');
-      return `${HH}:${mm}`;
-    } else if (period === '8h') {
-      // bucket by hour for 8h window (same as 24h)
-      const MM = String(d.getMonth()+1).padStart(2,'0');
-      const DD = String(d.getDate()).padStart(2,'0');
-      const HH = String(d.getHours()).padStart(2,'0');
-      return `${MM}-${DD} ${HH}:00`;
+      key = `${HH}:${mm}`;
     } else {
-      // 24h: bucket by hour
-      const MM = String(d.getMonth()+1).padStart(2,'0');
-      const DD = String(d.getDate()).padStart(2,'0');
-      const HH = String(d.getHours()).padStart(2,'0');
-      return `${MM}-${DD} ${HH}:00`;
+      key = `${MM}-${DD} ${HH}:00`;
     }
+    return { key, epochMs: parts.epochMs };
   };
 
   (details || []).forEach((call) => {
-    const key = toKey(call.timestamp);
+    const parsed = toKeyAndEpoch(call.timestamp);
+    if (!parsed) return;
     const isSuccess = call.status === 'success';
-    addToBucket(key, isSuccess);
+    addToBucket(parsed.key, isSuccess, parsed.epochMs);
   });
 
-  // sort labels chronologically by parsing back to date when possible
-  const labels = Array.from(buckets.keys()).sort((a,b)=>{
-    // Try to create date objects relative to today for ordering; fallback to string compare
-    const da = Date.parse(a) || 0;
-    const db = Date.parse(b) || 0;
-    if (da && db) return da - db;
+  // 按实际时间戳先后排序，避免跨午夜/跨年时字典序错位
+  const labels = Array.from(buckets.keys()).sort((a, b) => {
+    const ea = buckets.get(a).minEpochMs;
+    const eb = buckets.get(b).minEpochMs;
+    if (ea !== eb) return ea - eb;
     return a.localeCompare(b);
   });
   const successData = labels.map(l => buckets.get(l).success);
   const failureData = labels.map(l => buckets.get(l).failure);
   return { labels, successData, failureData };
+}
+
+function applyChartData(period, details) {
+  const canvas = document.getElementById('apiStatsChart');
+  if (!canvas || typeof Chart === 'undefined') return;
+  const { labels, successData, failureData } = bucketizeDetails(period, details || []);
+  if (apiStatsChart) {
+    apiStatsChart.data.labels = labels;
+    apiStatsChart.data.datasets[0].data = successData;
+    apiStatsChart.data.datasets[1].data = failureData;
+    apiStatsChart.update();
+  } else {
+    const cfg = buildChartConfig(labels, successData, failureData);
+    apiStatsChart = new Chart(canvas.getContext('2d'), cfg);
+  }
 }
 
 async function renderApiChart(period = currentChartPeriod) {
@@ -1723,18 +1879,18 @@ async function renderApiChart(period = currentChartPeriod) {
   if (!canvas || typeof Chart === 'undefined') return;
   try {
     const details = await fetchPeriodDetails(period);
-    const { labels, successData, failureData } = bucketizeDetails(period, details || []);
-    if (apiStatsChart) {
-      apiStatsChart.data.labels = labels;
-      apiStatsChart.data.datasets[0].data = successData;
-      apiStatsChart.data.datasets[1].data = failureData;
-      apiStatsChart.update();
-    } else {
-      const cfg = buildChartConfig(labels, successData, failureData);
-      apiStatsChart = new Chart(canvas.getContext('2d'), cfg);
-    }
+    lastChartDetailsCache = { period, details: details || [] };
+    applyChartData(period, lastChartDetailsCache.details);
   } catch (e) {
     console.error('Failed to render chart:', e);
+  }
+}
+
+function rerenderChartForTimezoneChange() {
+  if (lastChartDetailsCache.period === currentChartPeriod && Array.isArray(lastChartDetailsCache.details)) {
+    applyChartData(currentChartPeriod, lastChartDetailsCache.details);
+  } else {
+    renderApiChart(currentChartPeriod);
   }
 }
 
@@ -1753,6 +1909,7 @@ function getLimit() {
 async function fetchAndRenderAttentionKeys(statusCode = 429, limit = 10, options = {}) {
   const listEl = document.getElementById('attentionKeysList');
   if (!listEl) return;
+  const previouslyCheckedKeys = new Set(getSelectedKeys('attention'));
   const useSmooth = Boolean(options && options.smooth) || listEl.children.length > 0;
   if (useSmooth) {
     listEl.style.transition = 'opacity 0.2s ease';
@@ -1798,6 +1955,10 @@ async function fetchAndRenderAttentionKeys(statusCode = 429, limit = 10, options
       // Checkbox change updates batch actions
       const checkbox = li.querySelector('.key-checkbox');
       if (checkbox) {
+        if (item.key && previouslyCheckedKeys.has(item.key)) {
+          checkbox.checked = true;
+          li.classList.add('selected');
+        }
         checkbox.addEventListener('change', () => updateBatchActions('attention'));
       }
       fragment.appendChild(li);
@@ -1887,8 +2048,188 @@ function initAttentionKeysControls() {
   if (btn429) setActive(btn429); // default active
 }
 
+// --- 显示时区选择器与自动刷新控制（仅本地 localStorage 持久化） ---
+let isAutoRefreshEnabled = false;
+let autoRefreshIntervalSeconds = 30;
+let autoRefreshTimerId = null;
+let lastAutoRefreshAt = 0;
+
+function getStoredAutoRefreshEnabled() {
+  try {
+    return localStorage.getItem(AUTO_REFRESH_ENABLED_STORAGE_KEY) === "true";
+  } catch (_) {
+    return false;
+  }
+}
+
+function setStoredAutoRefreshEnabled(enabled) {
+  try {
+    localStorage.setItem(AUTO_REFRESH_ENABLED_STORAGE_KEY, enabled ? "true" : "false");
+  } catch (_) {}
+}
+
+function getStoredAutoRefreshInterval() {
+  try {
+    const raw = parseInt(localStorage.getItem(AUTO_REFRESH_INTERVAL_STORAGE_KEY), 10);
+    if (ALLOWED_AUTO_REFRESH_INTERVALS.includes(raw)) {
+      return raw;
+    }
+  } catch (_) {}
+  return 30;
+}
+
+function setStoredAutoRefreshInterval(seconds) {
+  try {
+    localStorage.setItem(AUTO_REFRESH_INTERVAL_STORAGE_KEY, String(seconds));
+  } catch (_) {}
+}
+
+function updateAutoRefreshUI() {
+  const btn = document.getElementById("autoRefreshToggleBtn");
+  if (!btn) return;
+  if (isAutoRefreshEnabled) {
+    btn.classList.add("is-active");
+    btn.setAttribute("aria-pressed", "true");
+    btn.title = `自动刷新：已开启（每 ${autoRefreshIntervalSeconds} 秒，点击关闭）`;
+  } else {
+    btn.classList.remove("is-active");
+    btn.setAttribute("aria-pressed", "false");
+    btn.title = "自动刷新：未开启（点击开启）";
+  }
+}
+
+function clearAutoRefreshTimer() {
+  if (autoRefreshTimerId !== null) {
+    clearTimeout(autoRefreshTimerId);
+    autoRefreshTimerId = null;
+  }
+}
+
+function scheduleNextAutoRefresh(delayMs = autoRefreshIntervalSeconds * 1000) {
+  clearAutoRefreshTimer();
+  if (!isAutoRefreshEnabled) return;
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+    return;
+  }
+  autoRefreshTimerId = setTimeout(runAutoRefreshTick, Math.max(0, delayMs));
+}
+
+async function runAutoRefreshTick() {
+  autoRefreshTimerId = null;
+  if (!isAutoRefreshEnabled) return;
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+    return;
+  }
+
+  const btn = document.getElementById("autoRefreshToggleBtn");
+  const icon = btn ? btn.querySelector(".auto-refresh-icon") : null;
+  if (icon) icon.classList.add("animate-spin");
+
+  try {
+    await refreshDashboardData({ notify: false });
+    lastAutoRefreshAt = Date.now();
+  } finally {
+    if (icon) icon.classList.remove("animate-spin");
+    if (isAutoRefreshEnabled) {
+      scheduleNextAutoRefresh();
+    }
+  }
+}
+
+function toggleAutoRefresh() {
+  isAutoRefreshEnabled = !isAutoRefreshEnabled;
+  setStoredAutoRefreshEnabled(isAutoRefreshEnabled);
+  updateAutoRefreshUI();
+
+  if (isAutoRefreshEnabled) {
+    lastAutoRefreshAt = Date.now();
+    scheduleNextAutoRefresh();
+    showNotification(`已开启自动刷新（每 ${autoRefreshIntervalSeconds} 秒）`, "success");
+  } else {
+    clearAutoRefreshTimer();
+    showNotification("已关闭自动刷新", "info");
+  }
+}
+
+function initAutoRefreshControls() {
+  isAutoRefreshEnabled = getStoredAutoRefreshEnabled();
+  autoRefreshIntervalSeconds = getStoredAutoRefreshInterval();
+
+  const intervalSelect = document.getElementById("autoRefreshIntervalSelect");
+  if (intervalSelect) {
+    intervalSelect.value = String(autoRefreshIntervalSeconds);
+    intervalSelect.addEventListener("change", () => {
+      const nextInterval = parseInt(intervalSelect.value, 10);
+      if (ALLOWED_AUTO_REFRESH_INTERVALS.includes(nextInterval)) {
+        autoRefreshIntervalSeconds = nextInterval;
+        setStoredAutoRefreshInterval(nextInterval);
+        updateAutoRefreshUI();
+        if (isAutoRefreshEnabled) {
+          scheduleNextAutoRefresh();
+          showNotification(`自动刷新间隔已切换为 ${nextInterval} 秒`, "info");
+        }
+      }
+    });
+  }
+
+  updateAutoRefreshUI();
+
+  if (isAutoRefreshEnabled) {
+    lastAutoRefreshAt = Date.now();
+    scheduleNextAutoRefresh();
+  }
+
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") {
+        clearAutoRefreshTimer();
+      } else if (isAutoRefreshEnabled) {
+        const elapsed = Date.now() - lastAutoRefreshAt;
+        const intervalMs = autoRefreshIntervalSeconds * 1000;
+        if (elapsed >= intervalMs) {
+          runAutoRefreshTick();
+        } else {
+          scheduleNextAutoRefresh(intervalMs - elapsed);
+        }
+      }
+    });
+  }
+}
+
+function initTimezoneSelector() {
+  const tzSelect = document.getElementById("timezoneSelect");
+  if (!tzSelect) return;
+
+  const autoOption = tzSelect.querySelector('option[value="auto"]');
+  if (autoOption) {
+    autoOption.textContent = `自动 (跟随浏览器 · ${getBrowserOffsetLabel()})`;
+  }
+
+  const stored = getStoredDisplayTimezone();
+  const hasOption = Array.from(tzSelect.options).some((opt) => opt.value === stored);
+  const initialValue = hasOption ? stored : "auto";
+  if (!hasOption && stored !== "auto") {
+    setStoredDisplayTimezone("auto");
+  }
+  tzSelect.value = initialValue;
+
+  tzSelect.addEventListener("change", () => {
+    const selected = tzSelect.value || "auto";
+    setStoredDisplayTimezone(selected);
+    rerenderChartForTimezoneChange();
+    if (typeof rerenderOpenApiCallDetailsModal === "function") {
+      rerenderOpenApiCallDetailsModal();
+    }
+    if (typeof activeKeyUsageRerenderFn === "function") {
+      activeKeyUsageRerenderFn();
+    }
+  });
+}
+
 // 初始化
 document.addEventListener("DOMContentLoaded", () => {
+  initTimezoneSelector(); // 初始化左上角浏览器本地时区选择
+  initAutoRefreshControls(); // 初始化右上角自动刷新开关与间隔
   initializePageAnimationsAndEffects();
   initializeSectionToggleListeners();
   initializeKeyFilterControls();
@@ -2084,6 +2425,18 @@ function toggleKeyVisibility(button) {
 
 // --- API 调用详情模态框逻辑 ---
 
+let lastApiCallDetailsViewState = null;
+
+function rerenderOpenApiCallDetailsModal() {
+  const modal = document.getElementById("apiCallDetailsModal");
+  const contentArea = document.getElementById("apiCallDetailsContent");
+  if (!modal || modal.classList.contains("hidden") || !contentArea || !lastApiCallDetailsViewState) {
+    return;
+  }
+  const { data, totalCalls, successCalls, failureCalls } = lastApiCallDetailsViewState;
+  renderApiCallDetails(data, contentArea, totalCalls, successCalls, failureCalls);
+}
+
 // 显示 API 调用详情模态框
 async function showApiCallDetails(
   period,
@@ -2131,24 +2484,22 @@ async function showApiCallDetails(
 
   try {
     const data = await fetchAPI(`/api/stats/details?period=${period}`);
-    if (data) {
-      renderApiCallDetails(
-        data,
-        contentArea,
-        totalCalls,
-        successCalls,
-        failureCalls
-      );
-    } else {
-      renderApiCallDetails(
-        [],
-        contentArea,
-        totalCalls,
-        successCalls,
-        failureCalls
-      ); // Show empty state if no data
-    }
+    const resolvedData = data || [];
+    lastApiCallDetailsViewState = {
+      data: resolvedData,
+      totalCalls,
+      successCalls,
+      failureCalls,
+    };
+    renderApiCallDetails(
+      resolvedData,
+      contentArea,
+      totalCalls,
+      successCalls,
+      failureCalls
+    );
   } catch (apiError) {
+    lastApiCallDetailsViewState = null;
     console.error("获取 API 调用详情失败:", apiError);
     contentArea.innerHTML = `
             <div class="text-center py-10 text-danger-500">
@@ -2497,6 +2848,7 @@ async function fetchAndShowSuccessDetailByInfo(geminiKey, statusCode, timestampI
 
 // 关闭 API 调用详情模态框
 function closeApiCallDetailsModal() {
+  lastApiCallDetailsViewState = null;
   const modal = document.getElementById("apiCallDetailsModal");
   if (modal) {
     modal.classList.add("hidden");
@@ -2629,6 +2981,8 @@ const detailsBtn =
 
 // --- 密钥使用详情模态框逻辑 ---
 
+let activeKeyUsageRerenderFn = null;
+
 // 显示密钥使用详情模态框
 window.showKeyUsageDetails = async function (key) {
   const modal = document.getElementById("keyUsageDetailsModal");
@@ -2663,12 +3017,30 @@ window.showKeyUsageDetails = async function (key) {
   modal.classList.remove("hidden");
 
   let keyUsageChart = null;
+  let lastKeyDetailsState = { period: '1h', details: null };
   function buildKeyChartConfig(labels, successData, failureData) {
     return buildChartConfig(labels, successData, failureData);
   }
   function bucketizeKeyDetails(period, details) {
     return bucketizeDetails(period, details);
   }
+  function renderKeyChartAndTable(period, details) {
+    const { labels, successData, failureData } = bucketizeKeyDetails(period, details || []);
+    const canvas = document.getElementById('keyUsageChart');
+    if (canvas && typeof Chart !== 'undefined') {
+      const cfg = buildKeyChartConfig(labels, successData, failureData);
+      if (keyUsageChart) keyUsageChart.destroy();
+      keyUsageChart = new Chart(canvas.getContext('2d'), cfg);
+    }
+    renderKeyUsageTable(details || []);
+  }
+  activeKeyUsageRerenderFn = () => {
+    const currentModal = document.getElementById("keyUsageDetailsModal");
+    if (!currentModal || currentModal.classList.contains("hidden") || !lastKeyDetailsState.details) {
+      return;
+    }
+    renderKeyChartAndTable(lastKeyDetailsState.period, lastKeyDetailsState.details);
+  };
   function renderKeyUsageTable(data) {
     const container = document.getElementById('keyUsageTable');
     if (!container) return;
@@ -2722,14 +3094,8 @@ window.showKeyUsageDetails = async function (key) {
   async function renderForPeriod(period) {
     try {
       const details = await fetchAPI(`/api/stats/key-details?key=${encodeURIComponent(key)}&period=${period}`);
-      const { labels, successData, failureData } = bucketizeKeyDetails(period, details || []);
-      const canvas = document.getElementById('keyUsageChart');
-      if (canvas && typeof Chart !== 'undefined') {
-        const cfg = buildKeyChartConfig(labels, successData, failureData);
-        if (keyUsageChart) keyUsageChart.destroy();
-        keyUsageChart = new Chart(canvas.getContext('2d'), cfg);
-      }
-      renderKeyUsageTable(details || []);
+      lastKeyDetailsState = { period, details: details || [] };
+      renderKeyChartAndTable(period, lastKeyDetailsState.details);
     } catch (e) {
       console.error('加载密钥期内详情失败:', e);
       const tableContainer = document.getElementById('keyUsageTable');
@@ -2767,6 +3133,7 @@ window.showKeyUsageDetails = async function (key) {
 
 // 关闭密钥使用详情模态框
 window.closeKeyUsageDetailsModal = function () {
+  activeKeyUsageRerenderFn = null;
   const modal = document.getElementById("keyUsageDetailsModal");
   if (modal) {
     modal.classList.add("hidden");
