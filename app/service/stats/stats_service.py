@@ -9,6 +9,7 @@ from sqlalchemy import and_, case, func, or_, select
 from app.database.connection import database
 from app.database.models import RequestLog, SuccessLog
 from app.log.logger import get_stats_logger
+from app.utils.helpers import format_local_iso
 
 logger = get_stats_logger()
 
@@ -253,7 +254,7 @@ class StatsService:
 
                 record = {
                     "id": row["id"],
-                    "timestamp": row["timestamp"].isoformat(),
+                    "timestamp": format_local_iso(row["timestamp"]),
                     "key": row["key"],
                     "model": row["model"],
                     "status": status,
@@ -318,7 +319,7 @@ class StatsService:
 
                 record = {
                     "id": row["id"],
-                    "timestamp": row["timestamp"].isoformat(),
+                    "timestamp": format_local_iso(row["timestamp"]),
                     "key": row["key"],
                     "model": row["model"],
                     "status": status,

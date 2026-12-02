@@ -6,6 +6,7 @@ import base64
 import json
 import logging
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -365,3 +366,24 @@ def patch_missing_thought_signatures(contents: Any) -> None:
 
             # Google 仅要求同条 model 消息中第一个包含 functionCall 的 part 携带签名
             break
+
+
+def ensure_aware_local_datetime(dt: datetime) -> datetime:
+    """将无时区的本地 datetime 显式附加系统本地时区偏移，避免跨时区解析歧义。"""
+    if dt.tzinfo is None:
+        return dt.astimezone()
+    return dt
+
+
+def to_naive_local_datetime(dt: datetime) -> datetime:
+    """将带时区的 datetime 转为服务端本地无时区 datetime，用于兼容数据库 DateTime 字段查询与差值计算。"""
+    if dt.tzinfo is not None:
+        return dt.astimezone().replace(tzinfo=None)
+    return dt
+
+
+def format_local_iso(dt: Any) -> Any:
+    """将 datetime 格式化为携带明确本地时区偏移的 ISO8601 字符串。"""
+    if isinstance(dt, datetime):
+        return ensure_aware_local_datetime(dt).isoformat()
+    return dt

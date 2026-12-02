@@ -1,5 +1,18 @@
 // 错误日志页面JavaScript (Updated for new structure, no Bootstrap)
 
+function formatDateTime(ts) {
+  if (!ts) return "N/A";
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return "N/A";
+  const YYYY = d.getFullYear();
+  const MM = String(d.getMonth() + 1).padStart(2, "0");
+  const DD = String(d.getDate()).padStart(2, "0");
+  const HH = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  const ss = String(d.getSeconds()).padStart(2, "0");
+  return `${YYYY}-${MM}-${DD} ${HH}:${mm}:${ss}`;
+}
+
 // 页面滚动功能
 function scrollToTop() {
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -756,18 +769,7 @@ function _createLogRowHtml(log, sequentialId) {
   // Format date
   let formattedTime = "N/A";
   try {
-    const requestTime = new Date(log.request_time);
-    if (!isNaN(requestTime)) {
-      formattedTime = requestTime.toLocaleString("zh-CN", {
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false,
-      });
-    }
+    formattedTime = formatDateTime(log.request_time);
   } catch (e) {
     console.error("Error formatting date:", e);
   }
@@ -889,18 +891,7 @@ async function showLogDetails(logId) {
     // Format date
     let formattedTime = "N/A";
     try {
-      const requestTime = new Date(logDetails.request_time);
-      if (!isNaN(requestTime)) {
-        formattedTime = requestTime.toLocaleString("zh-CN", {
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
-          hour: "2-digit",
-          minute: "2-digit",
-          second: "2-digit",
-          hour12: false,
-        });
-      }
+      formattedTime = formatDateTime(logDetails.request_time);
     } catch (e) {
       console.error("Error formatting date:", e);
     }

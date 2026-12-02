@@ -20,7 +20,12 @@ from app.database.models import (
     SuccessLog,
 )
 from app.log.logger import get_database_logger
-from app.utils.helpers import redact_key_for_logging
+from app.utils.helpers import (
+    ensure_aware_local_datetime,
+    format_local_iso,
+    redact_key_for_logging,
+    to_naive_local_datetime,
+)
 
 logger = get_database_logger()
 
@@ -210,9 +215,9 @@ async def get_error_logs(
                 | (ErrorLog.error_log.ilike(f"%{error_search}%"))
             )
         if start_date:
-            query = query.where(ErrorLog.request_time >= start_date)
+            query = query.where(ErrorLog.request_time >= to_naive_local_datetime(start_date))
         if end_date:
-            query = query.where(ErrorLog.request_time < end_date)
+            query = query.where(ErrorLog.request_time < to_naive_local_datetime(end_date))
         if error_code_search:
             try:
                 error_code_int = int(error_code_search)
@@ -231,7 +236,13 @@ async def get_error_logs(
         query = query.limit(limit).offset(offset)
 
         result = await database.fetch_all(query)
-        return [dict(row) for row in result]
+        rows = []
+        for row in result:
+            item = dict(row)
+            if isinstance(item.get("request_time"), datetime):
+                item["request_time"] = ensure_aware_local_datetime(item["request_time"])
+            rows.append(item)
+        return rows
     except Exception as e:
         logger.exception(f"Failed to get error logs with filters: {str(e)}")
         raise
@@ -268,9 +279,9 @@ async def get_error_logs_count(
                 | (ErrorLog.error_log.ilike(f"%{error_search}%"))
             )
         if start_date:
-            query = query.where(ErrorLog.request_time >= start_date)
+            query = query.where(ErrorLog.request_time >= to_naive_local_datetime(start_date))
         if end_date:
-            query = query.where(ErrorLog.request_time < end_date)
+            query = query.where(ErrorLog.request_time < to_naive_local_datetime(end_date))
         if error_code_search:
             try:
                 error_code_int = int(error_code_search)
@@ -304,6 +315,10 @@ async def get_error_log_details(log_id: int) -> Optional[Dict[str, Any]]:
         if result:
             # 将 request_msg (JSONB) 转换为字符串以便在 API 中返回
             log_dict = dict(result)
+            if isinstance(log_dict.get("request_time"), datetime):
+                log_dict["request_time"] = ensure_aware_local_datetime(
+                    log_dict["request_time"]
+                )
             if "request_msg" in log_dict and log_dict["request_msg"] is not None:
                 # 确保即使是 None 或非 JSON 数据也能处理
                 try:
@@ -342,8 +357,9 @@ async def find_error_log_by_info(
         Optional[Dict[str, Any]]: 最匹配的一条错误日志的完整详情（字段与 get_error_log_details 一致），若未找到则返回 None。
     """
     try:
-        start_time = timestamp - timedelta(seconds=window_seconds)
-        end_time = timestamp + timedelta(seconds=window_seconds)
+        target_time = to_naive_local_datetime(timestamp)
+        start_time = target_time - timedelta(seconds=window_seconds)
+        end_time = target_time + timedelta(seconds=window_seconds)
 
         base_query = select(ErrorLog).where(
             ErrorLog.gemini_key == gemini_key,
@@ -368,9 +384,11 @@ async def find_error_log_by_info(
         if not candidates:
             return None
 
-        # 在 Python 中选择与 timestamp 最接近的一条
+        # 在 Python 中选择与 target_time 最接近的一条
         def _to_dict(row: Any) -> Dict[str, Any]:
             d = dict(row)
+            if isinstance(d.get("request_time"), datetime):
+                d["request_time"] = ensure_aware_local_datetime(d["request_time"])
             if "request_msg" in d and d["request_msg"] is not None:
                 try:
                     d["request_msg"] = json.dumps(
@@ -382,7 +400,9 @@ async def find_error_log_by_info(
 
         best = min(
             candidates,
-            key=lambda r: abs((r["request_time"] - timestamp).total_seconds()),
+            key=lambda r: abs(
+                (to_naive_local_datetime(r["request_time"]) - target_time).total_seconds()
+            ),
         )
         return _to_dict(best)
     except Exception as e:
@@ -582,8 +602,9 @@ async def find_success_log_by_info(
 ) -> Optional[Dict[str, Any]]:
     """在时间窗口内根据 key、状态码查找最匹配的成功详情"""
     try:
-        start_time = timestamp - timedelta(seconds=window_seconds)
-        end_time = timestamp + timedelta(seconds=window_seconds)
+        target_time = to_naive_local_datetime(timestamp)
+        start_time = target_time - timedelta(seconds=window_seconds)
+        end_time = target_time + timedelta(seconds=window_seconds)
 
         base_query = select(SuccessLog).where(
             SuccessLog.api_key == gemini_key,
@@ -610,22 +631,21 @@ async def find_success_log_by_info(
 
         best_match = None
         min_diff = None
-        target_ts = timestamp.timestamp() if hasattr(timestamp, "timestamp") else 0
         for row in candidates:
             row_dict = dict(row)
-            row_ts = (
-                row_dict["request_time"].timestamp()
-                if hasattr(row_dict["request_time"], "timestamp")
-                else 0
+            row_dt = row_dict.get("request_time")
+            diff = (
+                abs((to_naive_local_datetime(row_dt) - target_time).total_seconds())
+                if isinstance(row_dt, datetime)
+                else float("inf")
             )
-            diff = abs(row_ts - target_ts)
             if min_diff is None or diff < min_diff:
                 min_diff = diff
                 best_match = row_dict
 
         if best_match:
             if isinstance(best_match.get("request_time"), datetime):
-                best_match["request_time"] = best_match["request_time"].isoformat()
+                best_match["request_time"] = format_local_iso(best_match["request_time"])
             if isinstance(best_match.get("request_body"), (dict, list)):
                 best_match["request_body"] = json.dumps(
                     best_match["request_body"], ensure_ascii=False, indent=2

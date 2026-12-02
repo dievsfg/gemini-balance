@@ -1,5 +1,22 @@
 // 统计数据可视化交互效果
 
+/**
+ * 统一使用 Date 本地时间字段格式化为 24 小时制 YYYY-MM-DD HH:mm:ss，
+ * 确保与趋势图 bucketizeDetails 的本地时区读取一致，避免受浏览器 Intl/toLocaleString 时区或语言差异影响。
+ */
+function formatDateTime(ts) {
+  if (!ts) return "N/A";
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return String(ts);
+  const YYYY = d.getFullYear();
+  const MM = String(d.getMonth() + 1).padStart(2, "0");
+  const DD = String(d.getDate()).padStart(2, "0");
+  const HH = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  const ss = String(d.getSeconds()).padStart(2, "0");
+  return `${YYYY}-${MM}-${DD} ${HH}:${mm}:${ss}`;
+}
+
 function copyToClipboard(text) {
   if (navigator.clipboard && navigator.clipboard.writeText) {
     return navigator.clipboard.writeText(text);
@@ -2155,7 +2172,7 @@ async function fetchAndShowErrorDetail(logId) {
     basic.innerHTML = `
       <div><span class="font-semibold">Key:</span> ${detail.gemini_key ? detail.gemini_key.substring(0,4)+'...'+detail.gemini_key.slice(-4) : 'N/A'}</div>
       <div><span class="font-semibold">模型:</span> ${detail.model_name || 'N/A'}</div>
-      <div><span class="font-semibold">时间:</span> ${detail.request_time ? new Date(detail.request_time).toLocaleString() : 'N/A'}</div>
+      <div><span class="font-semibold">时间:</span> ${formatDateTime(detail.request_time)}</div>
       <div><span class="font-semibold">错误类型:</span> ${detail.error_type || 'N/A'}</div>
     `;
     const codeBlock = document.createElement('pre');
@@ -2198,7 +2215,7 @@ async function fetchAndShowErrorDetailByInfo(geminiKey, statusCode, timestampISO
     basic.innerHTML = `
       <div><span class="font-semibold">Key:</span> ${detail.gemini_key ? detail.gemini_key.substring(0,4)+'...'+detail.gemini_key.slice(-4) : 'N/A'}</div>
       <div><span class="font-semibold">模型:</span> ${detail.model_name || 'N/A'}</div>
-      <div><span class="font-semibold">时间:</span> ${detail.request_time ? new Date(detail.request_time).toLocaleString() : 'N/A'}</div>
+      <div><span class="font-semibold">时间:</span> ${formatDateTime(detail.request_time)}</div>
       <div><span class="font-semibold">错误码:</span> ${detail.error_code ?? 'N/A'}</div>
       <div><span class="font-semibold">错误类型:</span> ${detail.error_type || 'N/A'}</div>
     `;
@@ -2354,11 +2371,9 @@ async function fetchAndShowSuccessDetailByInfo(geminiKey, statusCode, timestampI
             <div><span class="font-semibold text-gray-600 dark:text-gray-300">模型:</span> <span class="text-gray-800 dark:text-gray-200">${
               meta.model_name || "N/A"
             }</span></div>
-            <div><span class="font-semibold text-gray-600 dark:text-gray-300">时间:</span> <span class="text-gray-800 dark:text-gray-200">${
+            <div><span class="font-semibold text-gray-600 dark:text-gray-300">时间:</span> <span class="text-gray-800 dark:text-gray-200">${formatDateTime(
               meta.request_time
-                ? new Date(meta.request_time).toLocaleString()
-                : "N/A"
-            }</span></div>
+            )}</span></div>
             <div><span class="font-semibold text-gray-600 dark:text-gray-300">耗时:</span> <span class="text-gray-800 dark:text-gray-200">${
               meta.latency_ms != null ? meta.latency_ms + " ms" : "N/A"
             }</span></div>
@@ -2564,7 +2579,7 @@ function renderApiCallDetails(
 
   // 填充表格行
   data.forEach((call) => {
-    const timestamp = new Date(call.timestamp).toLocaleString();
+    const timestamp = formatDateTime(call.timestamp);
     const keyDisplay = call.key
       ? `${call.key.substring(0, 4)}...${call.key.substring(
           call.key.length - 4
@@ -2679,7 +2694,7 @@ window.showKeyUsageDetails = async function (key) {
                 </thead>
                 <tbody class="bg-white divide-y divide-gray-200">`;
     data.forEach((row) => {
-      const timestamp = new Date(row.timestamp).toLocaleString();
+      const timestamp = formatDateTime(row.timestamp);
       const statusClass = row.status === 'success' ? 'text-success-600' : 'text-danger-600';
       const statusIcon = row.status === 'success' ? 'fa-check-circle' : 'fa-times-circle';
       const detailsBtn = row.status === 'failure'
