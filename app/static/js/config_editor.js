@@ -356,6 +356,15 @@ document.addEventListener("DOMContentLoaded", function () {
       handleBulkDeleteProxies
     );
 
+  // Proxy master toggle event listener
+  const proxiesEnabledCheckbox = document.getElementById("PROXIES_ENABLED");
+  if (proxiesEnabledCheckbox) {
+    proxiesEnabledCheckbox.addEventListener(
+      "change",
+      updateProxiesEnabledUIState
+    );
+  }
+
   // Reset Confirmation Modal Elements and Events
   const closeResetModalBtn = document.getElementById("closeResetModalBtn");
   const cancelResetBtn = document.getElementById("cancelResetBtn");
@@ -813,9 +822,15 @@ async function initConfig() {
     if (typeof config.VERTEX_EXPRESS_BASE_URL === "undefined") {
       config.VERTEX_EXPRESS_BASE_URL = "";
     }
-    // --- 新增：处理 PROXIES 默认值 ---
+    // --- 新增：处理 PROXIES 默认值与代理开关默认值 ---
+    if (typeof config.PROXIES_ENABLED === "undefined") {
+      config.PROXIES_ENABLED = true; // 默认启用总开关
+    }
     if (!config.PROXIES || !Array.isArray(config.PROXIES)) {
       config.PROXIES = []; // 默认为空数组
+    }
+    if (!config.DISABLED_PROXIES || !Array.isArray(config.DISABLED_PROXIES)) {
+      config.DISABLED_PROXIES = []; // 默认为空数组
     }
     // --- 新增：处理新字段的默认值 ---
     if (!config.THINKING_MODELS || !Array.isArray(config.THINKING_MODELS)) {
@@ -1055,18 +1070,32 @@ function populateForm(config) {
     }
   });
 
+  const disabledProxiesSet = new Set(
+    Array.isArray(config.DISABLED_PROXIES)
+      ? config.DISABLED_PROXIES.filter((p) => typeof p === "string").map((p) =>
+          p.trim()
+        )
+      : []
+  );
+
   for (const [key, value] of Object.entries(config)) {
     if (
       Array.isArray(value) &&
       key !== "THINKING_MODELS" &&
       key !== "API_KEYS" &&
+      key !== "DISABLED_PROXIES" &&
       !ERROR_RULE_KEYS.includes(key)
     ) {
       const container = document.getElementById(`${key}_container`);
       if (container) {
         value.forEach((itemValue) => {
           if (typeof itemValue === "string") {
-            addArrayItemWithValue(key, itemValue);
+            if (key === "PROXIES") {
+              const isEnabled = !disabledProxiesSet.has(itemValue.trim());
+              addArrayItemWithValue(key, itemValue, isEnabled);
+            } else {
+              addArrayItemWithValue(key, itemValue);
+            }
           } else {
             console.warn(`Invalid item found in array '${key}':`, itemValue);
           }
@@ -1240,6 +1269,13 @@ function populateForm(config) {
       config.FAKE_STREAM_STREAMING_TIMEOUT_SECONDS || 120;
   }
   // --- 结束：处理假流式配置的字段 ---
+
+  // --- 处理代理总开关 UI 状态 ---
+  const proxiesEnabledCheckbox = document.getElementById("PROXIES_ENABLED");
+  if (proxiesEnabledCheckbox) {
+    proxiesEnabledCheckbox.checked = config.PROXIES_ENABLED !== false;
+    updateProxiesEnabledUIState();
+  }
 }
 
 /**
@@ -1471,12 +1507,21 @@ function handleBulkAddProxies() {
   const bulkText = proxyBulkInput.value;
   const extractedProxies = bulkText.match(PROXY_REGEX) || [];
 
-  const currentProxyInputs = proxyContainer.querySelectorAll(
-    `.${ARRAY_INPUT_CLASS}`
+  // 先记录已有代理的启用/禁用状态，避免重建 DOM 时丢失开关状态
+  const existingStateMap = new Map();
+  const currentProxyItems = proxyContainer.querySelectorAll(
+    `.${ARRAY_ITEM_CLASS}`
   );
-  const currentProxies = Array.from(currentProxyInputs)
-    .map((input) => input.value)
-    .filter((proxy) => proxy.trim() !== "");
+  const currentProxies = [];
+  currentProxyItems.forEach((item) => {
+    const input = item.querySelector(`.${ARRAY_INPUT_CLASS}`);
+    const toggle = item.querySelector(".proxy-enable-toggle");
+    const val = input ? input.value.trim() : "";
+    if (val) {
+      currentProxies.push(val);
+      existingStateMap.set(val, toggle ? toggle.checked : true);
+    }
+  });
 
   const combinedProxies = new Set([...currentProxies, ...extractedProxies]);
   const uniqueProxies = Array.from(combinedProxies);
@@ -1484,7 +1529,10 @@ function handleBulkAddProxies() {
   proxyContainer.innerHTML = ""; // Clear existing items
 
   uniqueProxies.forEach((proxy) => {
-    addArrayItemWithValue("PROXIES", proxy);
+    const isEnabled = existingStateMap.has(proxy)
+      ? existingStateMap.get(proxy)
+      : true;
+    addArrayItemWithValue("PROXIES", proxy, isEnabled);
   });
 
   closeModal(proxyModal);
@@ -1822,13 +1870,74 @@ function addArrayItem(key) {
 }
 
 /**
+ * 根据代理总开关状态更新代理列表区域的视觉提示
+ */
+function updateProxiesEnabledUIState() {
+  const proxiesEnabledCheckbox = document.getElementById("PROXIES_ENABLED");
+  const hint = document.getElementById("proxiesDisabledHint");
+  const listSection = document.getElementById("proxiesListSection");
+  if (!proxiesEnabledCheckbox) return;
+
+  const enabled = proxiesEnabledCheckbox.checked;
+  if (hint) {
+    hint.classList.toggle("hidden", enabled);
+  }
+  if (listSection) {
+    listSection.classList.toggle("opacity-75", !enabled);
+  }
+}
+
+/**
+ * 创建单条代理的启用/禁用开关
+ * @param {boolean} isEnabled - 初始是否启用
+ * @param {HTMLElement} inputWrapper - 输入行包装容器，用于同步禁用灰显样式
+ * @returns {HTMLElement} 开关容器元素
+ */
+function createProxyEnableToggle(isEnabled, inputWrapper) {
+  const toggleId = `proxy_toggle_${generateUUID()}`;
+  const wrapper = document.createElement("div");
+  wrapper.className = "proxy-row-toggle-wrap mr-1 select-none";
+  wrapper.title = isEnabled ? "已启用该代理（点击停用）" : "已停用该代理（点击启用）";
+
+  const checkbox = document.createElement("input");
+  checkbox.type = "checkbox";
+  checkbox.id = toggleId;
+  checkbox.checked = isEnabled !== false;
+  checkbox.className =
+    "proxy-enable-toggle proxy-row-toggle-checkbox absolute block w-5 h-5 rounded-full bg-white border-4 appearance-none cursor-pointer";
+
+  const label = document.createElement("label");
+  label.htmlFor = toggleId;
+  label.className =
+    "proxy-row-toggle-label block overflow-hidden h-5 rounded-full cursor-pointer";
+
+  const syncVisualState = () => {
+    const active = checkbox.checked;
+    wrapper.title = active
+      ? "已启用该代理（点击停用）"
+      : "已停用该代理（点击启用）";
+    if (inputWrapper) {
+      inputWrapper.classList.toggle("proxy-item-disabled", !active);
+    }
+  };
+
+  checkbox.addEventListener("change", syncVisualState);
+  syncVisualState();
+
+  wrapper.appendChild(checkbox);
+  wrapper.appendChild(label);
+  return wrapper;
+}
+
+/**
  * Adds an array item with a specific value to the DOM.
  * This is used both for initially populating the form and for adding new items.
  * @param {string} key - The configuration key (e.g., 'API_KEYS', 'THINKING_MODELS').
  * @param {string} value - The value for the array item.
+ * @param {boolean} [isEnabled=true] - Whether the item is enabled (used for PROXIES).
  * @returns {string|null} The generated modelId if it's a thinking model, otherwise null.
  */
-function addArrayItemWithValue(key, value) {
+function addArrayItemWithValue(key, value, isEnabled = true) {
   const container = document.getElementById(`${key}_container`);
   if (!container) return null;
 
@@ -1864,12 +1973,15 @@ function addArrayItemWithValue(key, value) {
     const generateBtn = createGenerateTokenButton();
     inputWrapper.appendChild(generateBtn);
   } else if (isProxy) {
-    // 为代理添加状态显示和检测按钮
+    // 为代理添加状态显示、检测按钮和单独启用开关
     const proxyStatusIcon = createProxyStatusIcon();
     inputWrapper.appendChild(proxyStatusIcon);
-    
+
     const proxyCheckBtn = createProxyCheckButton();
     inputWrapper.appendChild(proxyCheckBtn);
+
+    const proxyToggle = createProxyEnableToggle(isEnabled, inputWrapper);
+    inputWrapper.appendChild(proxyToggle);
   } else {
     // Ensure right-side rounding if no button is present
     input.classList.add("rounded-r-md");
@@ -2060,6 +2172,13 @@ function collectFormData() {
 
   const checkboxes = document.querySelectorAll('input[type="checkbox"]');
   checkboxes.forEach((checkbox) => {
+    if (
+      !checkbox.name ||
+      checkbox.closest(".array-container") ||
+      checkbox.classList.contains("proxy-enable-toggle")
+    ) {
+      return;
+    }
     formData[checkbox.name] = checkbox.checked;
   });
 
@@ -2072,6 +2191,27 @@ function collectFormData() {
       formData[key] = allApiKeys.filter(
         (value) => value && value.trim() !== "" && value !== MASKED_VALUE
       );
+      return;
+    }
+
+    // 特殊处理 PROXIES：同时收集启用和禁用的代理列表
+    if (key === "PROXIES") {
+      const proxiesList = [];
+      const disabledProxiesSet = new Set();
+      const proxyItems = container.querySelectorAll(`.${ARRAY_ITEM_CLASS}`);
+      proxyItems.forEach((item) => {
+        const input = item.querySelector(`.${ARRAY_INPUT_CLASS}`);
+        const toggle = item.querySelector(".proxy-enable-toggle");
+        const val = input ? input.value.trim() : "";
+        if (val && val !== MASKED_VALUE) {
+          proxiesList.push(val);
+          if (toggle && !toggle.checked) {
+            disabledProxiesSet.add(val);
+          }
+        }
+      });
+      formData["PROXIES"] = proxiesList;
+      formData["DISABLED_PROXIES"] = Array.from(disabledProxiesSet);
       return;
     }
     

@@ -17,6 +17,33 @@ from app.utils.helpers import patch_missing_thought_signatures
 logger = get_api_client_logger()
 
 
+def select_proxy(api_key: str) -> Optional[str]:
+    """根据代理总开关、单代理禁用列表和固定策略选择当前请求使用的代理"""
+    if not getattr(settings, "PROXIES_ENABLED", True):
+        return None
+
+    proxies = getattr(settings, "PROXIES", None) or []
+    if not proxies:
+        return None
+
+    disabled = {
+        p.strip()
+        for p in (getattr(settings, "DISABLED_PROXIES", None) or [])
+        if isinstance(p, str) and p.strip()
+    }
+    active_proxies = [
+        p.strip()
+        for p in proxies
+        if isinstance(p, str) and p.strip() and p.strip() not in disabled
+    ]
+    if not active_proxies:
+        return None
+
+    if getattr(settings, "PROXIES_USE_CONSISTENCY_HASH_BY_API_KEY", True):
+        return active_proxies[hash(api_key) % len(active_proxies)]
+    return random.choice(active_proxies)
+
+
 class ApiClient(ABC):
     """API客户端基类"""
 
@@ -62,12 +89,8 @@ class GeminiApiClient(ApiClient):
         """获取可用的 Gemini 模型列表"""
         timeout = httpx.Timeout(timeout=5)
 
-        proxy_to_use = None
-        if settings.PROXIES:
-            if settings.PROXIES_USE_CONSISTENCY_HASH_BY_API_KEY:
-                proxy_to_use = settings.PROXIES[hash(api_key) % len(settings.PROXIES)]
-            else:
-                proxy_to_use = random.choice(settings.PROXIES)
+        proxy_to_use = select_proxy(api_key)
+        if proxy_to_use:
             logger.info(f"Using proxy for getting models: {proxy_to_use}")
 
         headers = self._prepare_headers()
@@ -91,13 +114,9 @@ class GeminiApiClient(ApiClient):
         timeout = httpx.Timeout(self.timeout, read=self.timeout)
         model = self._get_real_model(model)
 
-        proxy_to_use = None
-        if settings.PROXIES:
-            if settings.PROXIES_USE_CONSISTENCY_HASH_BY_API_KEY:
-                proxy_to_use = settings.PROXIES[hash(api_key) % len(settings.PROXIES)]
-            else:
-                proxy_to_use = random.choice(settings.PROXIES)
-            logger.info(f"Using proxy for getting models: {proxy_to_use}")
+        proxy_to_use = select_proxy(api_key)
+        if proxy_to_use:
+            logger.info(f"Using proxy for generate_content: {proxy_to_use}")
 
         headers = self._prepare_headers()
         if isinstance(payload, dict) and "contents" in payload:
@@ -127,13 +146,9 @@ class GeminiApiClient(ApiClient):
         timeout = httpx.Timeout(self.timeout, read=self.timeout)
         model = self._get_real_model(model)
 
-        proxy_to_use = None
-        if settings.PROXIES:
-            if settings.PROXIES_USE_CONSISTENCY_HASH_BY_API_KEY:
-                proxy_to_use = settings.PROXIES[hash(api_key) % len(settings.PROXIES)]
-            else:
-                proxy_to_use = random.choice(settings.PROXIES)
-            logger.info(f"Using proxy for getting models: {proxy_to_use}")
+        proxy_to_use = select_proxy(api_key)
+        if proxy_to_use:
+            logger.info(f"Using proxy for stream_generate_content: {proxy_to_use}")
 
         headers = self._prepare_headers()
         if isinstance(payload, dict) and "contents" in payload:
@@ -257,12 +272,8 @@ class GeminiApiClient(ApiClient):
         timeout = httpx.Timeout(self.timeout, read=self.timeout)
         model = self._get_real_model(model)
 
-        proxy_to_use = None
-        if settings.PROXIES:
-            if settings.PROXIES_USE_CONSISTENCY_HASH_BY_API_KEY:
-                proxy_to_use = settings.PROXIES[hash(api_key) % len(settings.PROXIES)]
-            else:
-                proxy_to_use = random.choice(settings.PROXIES)
+        proxy_to_use = select_proxy(api_key)
+        if proxy_to_use:
             logger.info(f"Using proxy for counting tokens: {proxy_to_use}")
 
         headers = self._prepare_headers()
@@ -281,12 +292,8 @@ class GeminiApiClient(ApiClient):
         timeout = httpx.Timeout(self.timeout, read=self.timeout)
         model = self._get_real_model(model)
 
-        proxy_to_use = None
-        if settings.PROXIES:
-            if settings.PROXIES_USE_CONSISTENCY_HASH_BY_API_KEY:
-                proxy_to_use = settings.PROXIES[hash(api_key) % len(settings.PROXIES)]
-            else:
-                proxy_to_use = random.choice(settings.PROXIES)
+        proxy_to_use = select_proxy(api_key)
+        if proxy_to_use:
             logger.info(f"Using proxy for embedding: {proxy_to_use}")
 
         headers = self._prepare_headers()
@@ -308,12 +315,8 @@ class GeminiApiClient(ApiClient):
         timeout = httpx.Timeout(self.timeout, read=self.timeout)
         model = self._get_real_model(model)
 
-        proxy_to_use = None
-        if settings.PROXIES:
-            if settings.PROXIES_USE_CONSISTENCY_HASH_BY_API_KEY:
-                proxy_to_use = settings.PROXIES[hash(api_key) % len(settings.PROXIES)]
-            else:
-                proxy_to_use = random.choice(settings.PROXIES)
+        proxy_to_use = select_proxy(api_key)
+        if proxy_to_use:
             logger.info(f"Using proxy for batch embedding: {proxy_to_use}")
 
         headers = self._prepare_headers()
@@ -346,12 +349,8 @@ class OpenaiApiClient(ApiClient):
     async def get_models(self, api_key: str) -> Dict[str, Any]:
         timeout = httpx.Timeout(self.timeout, read=self.timeout)
 
-        proxy_to_use = None
-        if settings.PROXIES:
-            if settings.PROXIES_USE_CONSISTENCY_HASH_BY_API_KEY:
-                proxy_to_use = settings.PROXIES[hash(api_key) % len(settings.PROXIES)]
-            else:
-                proxy_to_use = random.choice(settings.PROXIES)
+        proxy_to_use = select_proxy(api_key)
+        if proxy_to_use:
             logger.info(f"Using proxy for getting models: {proxy_to_use}")
 
         headers = self._prepare_headers(api_key)
@@ -370,13 +369,9 @@ class OpenaiApiClient(ApiClient):
         logger.info(
             f"settings.PROXIES_USE_CONSISTENCY_HASH_BY_API_KEY: {settings.PROXIES_USE_CONSISTENCY_HASH_BY_API_KEY}"
         )
-        proxy_to_use = None
-        if settings.PROXIES:
-            if settings.PROXIES_USE_CONSISTENCY_HASH_BY_API_KEY:
-                proxy_to_use = settings.PROXIES[hash(api_key) % len(settings.PROXIES)]
-            else:
-                proxy_to_use = random.choice(settings.PROXIES)
-            logger.info(f"Using proxy for getting models: {proxy_to_use}")
+        proxy_to_use = select_proxy(api_key)
+        if proxy_to_use:
+            logger.info(f"Using proxy for openai generate_content: {proxy_to_use}")
 
         headers = self._prepare_headers(api_key)
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
@@ -391,13 +386,9 @@ class OpenaiApiClient(ApiClient):
         self, payload: Dict[str, Any], api_key: str
     ) -> AsyncGenerator[str, None]:
         timeout = httpx.Timeout(self.timeout, read=self.timeout)
-        proxy_to_use = None
-        if settings.PROXIES:
-            if settings.PROXIES_USE_CONSISTENCY_HASH_BY_API_KEY:
-                proxy_to_use = settings.PROXIES[hash(api_key) % len(settings.PROXIES)]
-            else:
-                proxy_to_use = random.choice(settings.PROXIES)
-            logger.info(f"Using proxy for getting models: {proxy_to_use}")
+        proxy_to_use = select_proxy(api_key)
+        if proxy_to_use:
+            logger.info(f"Using proxy for openai stream_generate_content: {proxy_to_use}")
 
         headers = self._prepare_headers(api_key)
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
@@ -417,13 +408,9 @@ class OpenaiApiClient(ApiClient):
     ) -> Dict[str, Any]:
         timeout = httpx.Timeout(self.timeout, read=self.timeout)
 
-        proxy_to_use = None
-        if settings.PROXIES:
-            if settings.PROXIES_USE_CONSISTENCY_HASH_BY_API_KEY:
-                proxy_to_use = settings.PROXIES[hash(api_key) % len(settings.PROXIES)]
-            else:
-                proxy_to_use = random.choice(settings.PROXIES)
-            logger.info(f"Using proxy for getting models: {proxy_to_use}")
+        proxy_to_use = select_proxy(api_key)
+        if proxy_to_use:
+            logger.info(f"Using proxy for openai create_embeddings: {proxy_to_use}")
 
         headers = self._prepare_headers(api_key)
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
@@ -443,13 +430,9 @@ class OpenaiApiClient(ApiClient):
     ) -> Dict[str, Any]:
         timeout = httpx.Timeout(self.timeout, read=self.timeout)
 
-        proxy_to_use = None
-        if settings.PROXIES:
-            if settings.PROXIES_USE_CONSISTENCY_HASH_BY_API_KEY:
-                proxy_to_use = settings.PROXIES[hash(api_key) % len(settings.PROXIES)]
-            else:
-                proxy_to_use = random.choice(settings.PROXIES)
-            logger.info(f"Using proxy for getting models: {proxy_to_use}")
+        proxy_to_use = select_proxy(api_key)
+        if proxy_to_use:
+            logger.info(f"Using proxy for openai generate_images: {proxy_to_use}")
 
         headers = self._prepare_headers(api_key)
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:

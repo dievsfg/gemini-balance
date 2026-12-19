@@ -85,7 +85,9 @@ class Settings(BaseSettings):
     TIME_OUT: int = DEFAULT_TIMEOUT
     MAX_RETRIES: int = MAX_RETRIES
     RETRY_INTERVALS: str = ""  # 失败重试间隔（秒），支持如 "10 20 30" 或 "10 1.2x 2x 40"
+    PROXIES_ENABLED: bool = True  # 代理总开关，关闭后所有请求走直连但保留代理列表配置
     PROXIES: List[str] = []
+    DISABLED_PROXIES: List[str] = []  # 被单独禁用的代理列表
     PROXIES_USE_CONSISTENCY_HASH_BY_API_KEY: bool = True  # 是否使用一致性哈希来选择代理
     VERTEX_API_KEYS: List[str] = []
     VERTEX_EXPRESS_BASE_URL: str = (

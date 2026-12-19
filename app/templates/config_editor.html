@@ -59,6 +59,35 @@ endblock %} {% block head_extra_styles %}
     /* theming: style for unchecked state */
     background-color: rgba(156, 163, 175, 0.3); /* gray-400 */
   }
+  /* Proxy row inline toggle */
+  .proxy-row-toggle-wrap {
+    position: relative;
+    display: inline-block;
+    width: 2.25rem;
+    height: 1.25rem;
+    flex-shrink: 0;
+  }
+  .proxy-row-toggle-checkbox {
+    right: 1rem;
+    border-color: #d1d5db;
+    transition: all 0.2s ease;
+  }
+  .proxy-row-toggle-checkbox:checked {
+    right: 0;
+    border-color: #2563eb;
+  }
+  .proxy-row-toggle-checkbox:checked + .proxy-row-toggle-label {
+    background-color: #2563eb;
+  }
+  .proxy-row-toggle-label {
+    background-color: rgba(156, 163, 175, 0.45);
+    transition: background-color 0.2s ease;
+  }
+  .proxy-item-disabled {
+    opacity: 0.58;
+    background-color: rgba(243, 244, 246, 0.85) !important;
+  }
+
   /* 统一通知样式为黑色半透明，确保与 keys_status 一致 */
   .notification {
     background: rgba(0, 0, 0, 0.8) !important;
@@ -1412,11 +1441,40 @@ endblock %} {% block head_extra_styles %}
             class="w-full px-4 py-3 rounded-lg form-input-themed"
           />
         </div>
+        <!-- 代理总开关 -->
+        <div class="mb-4">
+          <div class="flex items-center justify-between">
+            <label
+              for="PROXIES_ENABLED"
+              class="font-semibold text-gray-700"
+              >启用代理（总开关）
+              <i class="fas fa-question-circle text-gray-400 ml-1 cursor-help" title="总开关关闭后，所有上游请求将直接直连，但下方的代理列表及单条开关状态仍会保留，无需删除。"></i>
+            </label>
+            <div
+              class="relative inline-block w-10 mr-2 align-middle select-none transition duration-200 ease-in"
+            >
+              <input
+                type="checkbox"
+                name="PROXIES_ENABLED"
+                id="PROXIES_ENABLED"
+                class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer"
+              />
+              <label
+                for="PROXIES_ENABLED"
+                class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer"
+              ></label>
+            </div>
+          </div>
+          <div id="proxiesDisabledHint" class="hidden mt-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex items-center gap-2">
+            <i class="fas fa-info-circle text-amber-500"></i>
+            <span>代理总开关已关闭：当前所有请求将直连，下方代理列表及各代理开关配置仍会被保留。</span>
+          </div>
+        </div>
         <!-- 代理服务器列表 -->
-        <div class="mb-6">
+        <div class="mb-6" id="proxiesListSection">
           <label for="PROXIES" class="block font-semibold mb-2 text-gray-700"
             >代理服务器列表
-            <i class="fas fa-question-circle text-gray-400 ml-1 cursor-help" title="代理服务器列表，支持 http 和 socks5 格式，例如: http://user:pass@host:port 或 socks5://host:port。点击按钮可批量添加或删除"></i>
+            <i class="fas fa-question-circle text-gray-400 ml-1 cursor-help" title="代理服务器列表，支持 http 和 socks5 格式，例如: http://user:pass@host:port 或 socks5://host:port。每行右侧开关可单独启用或停用该代理，无需删除"></i>
           </label>
           <div class="array-container" id="PROXIES_container">
             <!-- 代理项将在这里动态添加 -->
