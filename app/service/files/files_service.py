@@ -241,6 +241,8 @@ class FilesService:
             
             if not file_record:
                 raise HTTPException(status_code=404, detail="File not found")
+            if settings.FILES_USER_ISOLATION_ENABLED and file_record["user_token"] != user_token:
+                raise HTTPException(status_code=404, detail="File not found")
             
             # 检查是否过期
             expiration_time = datetime.fromisoformat(str(file_record["expiration_time"]))
@@ -377,6 +379,8 @@ class FilesService:
             file_record = await db_services.get_file_record_by_name(file_name)
             
             if not file_record:
+                raise HTTPException(status_code=404, detail="File not found")
+            if settings.FILES_USER_ISOLATION_ENABLED and file_record["user_token"] != user_token:
                 raise HTTPException(status_code=404, detail="File not found")
             
             # 使用原始 API key 删除文件

@@ -79,15 +79,16 @@ def setup_page_routes(app: FastAPI) -> None:
     async def authenticate(request: Request):
         """处理认证请求"""
         ip = auth.client_ip(request)
+        form = await request.form()
+        # no await between the check and the record, or parallel requests slip past
         wait = auth.login_throttle.retry_after(ip)
         if wait:
             return JSONResponse(status_code=429, content={"error": "Too many attempts"},
                                 headers={"Retry-After": str(wait)})
-        form = await request.form()
+        auth.login_throttle.fail(ip)
         password = str(form.get("password") or "")
         if not (password and auth.verify_password(password)
                 and await auth.verify_second_factor(str(form.get("otp") or ""))):
-            auth.login_throttle.fail(ip)
             logger.warning(f"Failed login from {ip}")
             await auth.audit(request, "login.failure")
             return RedirectResponse(url="/", status_code=302)

@@ -64,3 +64,18 @@ class EncryptedJSON(TypeDecorator):
         if value is None:
             return None
         return json.loads(decrypt(value))
+
+
+class ScrubbedText(TypeDecorator):
+    """Free text from upstream errors: never store one of our keys in it."""
+
+    impl = Text
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is None:
+            return None
+        from app.core.redact import redact
+        from app.middleware.key_mask import scrub
+
+        return redact(scrub(str(value)))

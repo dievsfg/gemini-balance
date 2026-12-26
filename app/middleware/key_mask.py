@@ -52,15 +52,66 @@ def unmask(text: str) -> str:
     return ID_PATTERN.sub(lambda m: lookup(m.group(0)) or m.group(0), text)
 
 
+def scrub(text: str) -> str:
+    """For API clients: remove only our own keys, so model output is never altered."""
+    for key in sorted(configured_keys(), key=len, reverse=True):
+        if key in text:
+            text = text.replace(key, "[REDACTED_KEY]")
+    return text
+
+
+def rewriting_send(send, transform):
+    """Wrap an ASGI send so textual response bodies pass through transform."""
+    start, buffer, kind = None, b"", None
+
+    async def wrapped(message):
+        nonlocal start, buffer, kind
+        if message["type"] == "http.response.start":
+            content_type = dict(message["headers"]).get(b"content-type", b"")
+            if b"event-stream" in content_type or b"ndjson" in content_type:
+                kind = "stream"
+            elif any(t in content_type for t in (b"json", b"html", b"text/plain")):
+                kind = "whole"
+            if kind is None:
+                return await send(message)
+            start = message
+            if kind == "stream":
+                start["headers"] = [(k, v) for k, v in start["headers"] if k != b"content-length"]
+                await send(start)
+            return
+        if message["type"] != "http.response.body" or kind is None:
+            return await send(message)
+        buffer += message.get("body", b"")
+        more_body = message.get("more_body", False)
+        if kind == "stream":
+            cut = buffer.rfind(b"\n") + 1 if more_body else len(buffer)
+            out, buffer = buffer[:cut], buffer[cut:]
+            await send({"type": "http.response.body", "more_body": more_body,
+                        "body": transform(out.decode("utf-8", "replace")).encode()})
+        elif not more_body:
+            out = transform(buffer.decode("utf-8", "replace")).encode()
+            start["headers"] = [(k, v) for k, v in start["headers"] if k != b"content-length"]
+            start["headers"].append((b"content-length", str(len(out)).encode()))
+            await send(start)
+            await send({"type": "http.response.body", "body": out})
+
+    return wrapped
+
+
 class KeyMaskMiddleware:
-    """Pure ASGI so it can rewrite bodies and streams. Admin requests only."""
+    """Pure ASGI so it can rewrite bodies and streams.
+
+    Admin requests get reversible ids; everyone else gets our keys removed.
+    """
 
     def __init__(self, app):
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or not scope.get("state", {}).get("admin") or scope["path"] == REVEAL_PATH:
+        if scope["type"] != "http" or scope["path"] == REVEAL_PATH or scope["path"].startswith("/static/"):
             return await self.app(scope, receive, send)
+        if not scope.get("state", {}).get("admin"):
+            return await self.app(scope, receive, rewriting_send(send, scrub))
 
         scope["path"] = unmask(scope["path"])
         scope["raw_path"] = quote(scope["path"]).encode()
@@ -90,37 +141,4 @@ class KeyMaskMiddleware:
                 return {"type": "http.request", "body": body, "more_body": False}
             return await receive()
 
-        start, buffer, kind = None, b"", None
-
-        async def masking_send(message):
-            nonlocal start, buffer, kind
-            if message["type"] == "http.response.start":
-                content_type = dict(message["headers"]).get(b"content-type", b"")
-                if b"event-stream" in content_type or b"ndjson" in content_type:
-                    kind = "stream"
-                elif any(t in content_type for t in (b"json", b"html", b"text/plain")):
-                    kind = "whole"
-                if kind is None:
-                    return await send(message)
-                start = message
-                if kind == "stream":
-                    start["headers"] = [(k, v) for k, v in start["headers"] if k != b"content-length"]
-                    await send(start)
-                return
-            if message["type"] != "http.response.body" or kind is None:
-                return await send(message)
-            buffer += message.get("body", b"")
-            more_body = message.get("more_body", False)
-            if kind == "stream":
-                cut = buffer.rfind(b"\n") + 1 if more_body else len(buffer)
-                out, buffer = buffer[:cut], buffer[cut:]
-                await send({"type": "http.response.body", "more_body": more_body,
-                            "body": mask(out.decode("utf-8", "replace")).encode()})
-            elif not more_body:
-                out = mask(buffer.decode("utf-8", "replace")).encode()
-                start["headers"] = [(k, v) for k, v in start["headers"] if k != b"content-length"]
-                start["headers"].append((b"content-length", str(len(out)).encode()))
-                await send(start)
-                await send({"type": "http.response.body", "body": out})
-
-        await self.app(scope, replay, masking_send)
+        await self.app(scope, replay, rewriting_send(send, mask))

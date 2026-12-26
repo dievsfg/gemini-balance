@@ -5,7 +5,7 @@ import datetime
 from sqlalchemy import Column, Float, Integer, String, Text, DateTime, JSON, Boolean, BigInteger, Enum
 import enum
 
-from app.core.crypto import EncryptedJSON, EncryptedText
+from app.core.crypto import EncryptedJSON, EncryptedText, ScrubbedText
 from app.core.validation import SafeModelName
 from app.database.connection import Base
 
@@ -37,7 +37,7 @@ class ErrorLog(Base):
     gemini_key = Column(EncryptedText, nullable=True, comment="Gemini API密钥")
     model_name = Column(SafeModelName, nullable=True, comment="模型名称")
     error_type = Column(String(50), nullable=True, comment="错误类型")
-    error_log = Column(Text, nullable=True, comment="错误日志")
+    error_log = Column(ScrubbedText, nullable=True, comment="错误日志")
     error_code = Column(Integer, nullable=True, comment="错误代码")
     request_msg = Column(EncryptedJSON, nullable=True, comment="请求消息")
     request_time = Column(DateTime, default=datetime.datetime.now, comment="请求时间")
