@@ -33,10 +33,9 @@ class OpenAICompatiableService:
         api_key: str,
     ) -> Union[Dict[str, Any], AsyncGenerator[str, None]]:
         """Create a chat completion"""
-        request_dict = request.model_dump()
-        # Remove entries whose value is null
-        request_dict = {k: v for k, v in request_dict.items() if v is not None}
-        del request_dict["top_k"]  # Delete the top_k parameter, which is not currently supported
+        request_dict = request.model_dump(exclude_unset=True, exclude_none=True)
+        request_dict["model"] = request.model
+        request_dict.pop("top_k", None)  # not supported upstream
         if request.stream:
             return self._handle_stream_completion(request.model, request_dict, api_key)
         return await self._handle_normal_completion(
@@ -199,12 +198,4 @@ class OpenAICompatiableService:
                     request_time=request_datetime,
                     request_body=payload,
                     response_body={"lines": accumulated_lines} if is_success else None,
-                )
-                await add_request_log(
-                    model_name=model,
-                    api_key=final_api_key,
-                    is_success=is_success,
-                    status_code=status_code,
-                    latency_ms=latency_ms,
-                    request_time=request_datetime,
                 )

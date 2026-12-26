@@ -3,6 +3,8 @@ import asyncio
 from functools import wraps
 from typing import Callable, TypeVar
 
+from fastapi import HTTPException
+
 from app.config.config import settings
 from app.log.logger import get_retry_logger
 from app.utils.helpers import calculate_retry_delay, redact_key_for_logging
@@ -28,6 +30,8 @@ class RetryHandler:
                     return await func(*args, **kwargs)
                 except Exception as e:
                     last_exception = e
+                    if getattr(e, "local", False):
+                        break
                     logger.warning(
                         f"API call failed with error: {str(e)}. Attempt {retries} of {settings.MAX_RETRIES}"
                     )
@@ -63,12 +67,15 @@ class RetryHandler:
                                     logger.info(f"Waiting {delay:.2f}s before retry attempt {retries + 1}...")
                                     await asyncio.sleep(delay)
                         else:
-                            logger.error(f"No valid API key available after {retries} retries.")
+                            logger.error(f"Not retrying after attempt {retries}.")
                             break
 
             logger.error(
                 f"All retry attempts failed, raising final exception: {str(last_exception)}"
             )
+            if getattr(last_exception, "status_code", None) in (401, 403):
+                # Google refused our key: the caller's own key is fine
+                raise HTTPException(status_code=502, detail="Upstream rejected the request")
             raise last_exception
 
         return wrapper

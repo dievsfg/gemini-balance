@@ -11,6 +11,7 @@ import httpx
 
 from app.config.config import settings
 from app.core.constants import DEFAULT_TIMEOUT
+from app.service.client.thinking import relax_thinking
 from app.log.logger import get_api_client_logger
 from app.utils.helpers import patch_missing_thought_signatures
 
@@ -42,6 +43,18 @@ def select_proxy(api_key: str) -> Optional[str]:
     if getattr(settings, "PROXIES_USE_CONSISTENCY_HASH_BY_API_KEY", True):
         return active_proxies[hash(api_key) % len(active_proxies)]
     return random.choice(active_proxies)
+
+
+async def _post_adapting(client, url, payload, headers):
+    """POST, retrying with a weaker thinking setting when the model rejects it."""
+    while True:
+        response = await client.post(url, json=payload, headers=headers)
+        if response.status_code == 200:
+            return response
+        adapted = relax_thinking(payload, response.status_code, response.text)
+        if adapted is None:
+            return response
+        payload = adapted
 
 
 class ApiClient(ABC):
@@ -126,7 +139,7 @@ class GeminiApiClient(ApiClient):
 
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
             url = f"{self.base_url}/models/{model}:generateContent"
-            response = await client.post(url, json=payload, headers=headers)
+            response = await _post_adapting(client, url, payload, headers)
 
             if response.status_code != 200:
                 error_content = response.text
@@ -158,15 +171,20 @@ class GeminiApiClient(ApiClient):
             patch_missing_thought_signatures(payload["contents"])
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
             url = f"{self.base_url}/models/{model}:streamGenerateContent?alt=sse"
-            async with client.stream(
-                method="POST", url=url, json=payload, headers=headers
-            ) as response:
-                if response.status_code != 200:
-                    error_content = await response.aread()
-                    error_msg = error_content.decode("utf-8")
-                    raise Exception(response.status_code, error_msg)
-                async for line in response.aiter_lines():
-                    yield line
+            while True:
+                async with client.stream(
+                    method="POST", url=url, json=payload, headers=headers
+                ) as response:
+                    if response.status_code != 200:
+                        error_msg = (await response.aread()).decode("utf-8")
+                        adapted = relax_thinking(payload, response.status_code, error_msg)
+                        if adapted is None:
+                            raise Exception(response.status_code, error_msg)
+                        payload = adapted
+                        continue
+                    async for line in response.aiter_lines():
+                        yield line
+                    return
 
     async def stream_generate_content_as_response(
         self,
@@ -382,7 +400,7 @@ class OpenaiApiClient(ApiClient):
         headers = self._prepare_headers(api_key)
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
             url = f"{self.base_url}/openai/chat/completions"
-            response = await client.post(url, json=payload, headers=headers)
+            response = await _post_adapting(client, url, payload, headers)
             if response.status_code != 200:
                 error_content = response.text
                 raise Exception(response.status_code, error_content)
@@ -399,15 +417,20 @@ class OpenaiApiClient(ApiClient):
         headers = self._prepare_headers(api_key)
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
             url = f"{self.base_url}/openai/chat/completions"
-            async with client.stream(
-                method="POST", url=url, json=payload, headers=headers
-            ) as response:
-                if response.status_code != 200:
-                    error_content = await response.aread()
-                    error_msg = error_content.decode("utf-8")
-                    raise Exception(response.status_code, error_msg)
-                async for line in response.aiter_lines():
-                    yield line
+            while True:
+                async with client.stream(
+                    method="POST", url=url, json=payload, headers=headers
+                ) as response:
+                    if response.status_code != 200:
+                        error_msg = (await response.aread()).decode("utf-8")
+                        adapted = relax_thinking(payload, response.status_code, error_msg)
+                        if adapted is None:
+                            raise Exception(response.status_code, error_msg)
+                        payload = adapted
+                        continue
+                    async for line in response.aiter_lines():
+                        yield line
+                    return
 
     async def create_embeddings(
         self, input: str, model: str, api_key: str

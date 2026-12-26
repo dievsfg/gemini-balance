@@ -211,7 +211,7 @@ def _build_payload(
     }
 
     # Handle the max_tokens parameter
-    _validate_and_set_max_tokens(payload, request.max_tokens, logger)
+    _validate_and_set_max_tokens(payload, request.max_completion_tokens or request.max_tokens, logger)
 
     # Handle the n parameter
     if request.n is not None and request.n > 0:

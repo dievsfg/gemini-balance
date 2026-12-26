@@ -20,7 +20,11 @@ class ChatRequest(BaseModel):
     stop: Optional[Union[List[str],str]] = None
     reasoning_effort: Optional[str] = None
     tools: Optional[Union[List[Dict[str, Any]], Dict[str, Any]]] = []
-    tool_choice: Optional[str] = None
+    tool_choice: Optional[Union[str, Dict[str, Any]]] = None
+    max_completion_tokens: Optional[int] = None
+    stream_options: Optional[dict] = None
+    parallel_tool_calls: Optional[bool] = None
+    extra_body: Optional[dict] = None
     response_format: Optional[dict] = None
 
 

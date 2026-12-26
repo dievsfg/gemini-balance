@@ -302,7 +302,7 @@ def parse_upstream_error(
         parsed = raw_error
     elif isinstance(raw_error, str):
         trimmed = raw_error.strip()
-        if trimmed.startswith("{") and trimmed.endswith("}"):
+        if trimmed[:1] + trimmed[-1:] in ("{}", "[]"):
             try:
                 parsed = json.loads(trimmed)
             except Exception:
@@ -311,6 +311,10 @@ def parse_upstream_error(
             parsed = None
     else:
         parsed = None
+
+    # the OpenAI-compatible endpoint wraps its errors in a list
+    if isinstance(parsed, list) and parsed:
+        parsed = parsed[0]
 
     if isinstance(parsed, dict):
         if "error" in parsed and isinstance(parsed["error"], dict):

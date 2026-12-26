@@ -110,7 +110,7 @@ def _handle_openai_normal_response(
                 "reasoning_content": reasoning_content,
                 "tool_calls": tool_calls,
             },
-            "finish_reason": finish_reason,
+            "finish_reason": "tool_calls" if tool_calls and finish_reason == "stop" else finish_reason,
         }
         choices.append(choice)
 

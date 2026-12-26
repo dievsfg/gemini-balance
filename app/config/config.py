@@ -61,10 +61,14 @@ class Settings(BaseSettings):
     ERROR_RULES_WHITELIST: List[Dict[str, Any]] = [
         {"status_code": 500, "contains": ["Server disconnected", "connection reset", "RemoteDisconnected"]},
         {"contains": ["timeout", "timed out", "ClientDisconnect"]},
+        # Google being busy or broken says nothing about the key
+        {"status_code": 500},
+        {"status_code": 502},
+        {"status_code": 503},
+        {"status_code": 504},
     ]
     ERROR_RULES_MODEL_LEVEL: List[Dict[str, Any]] = [
         {"status_code": 429},
-        {"status_code": 503},
         {
             "contains": [
                 "resource_exhausted",

@@ -1,3 +1,4 @@
+import time
 import asyncio
 import json
 import random
@@ -13,8 +14,13 @@ from app.utils.helpers import redact_key_for_logging
 logger = get_key_manager_logger()
 
 
+# rate limits are usually per minute, so a benched key gets another chance soon
+MODEL_COOLDOWN_SECONDS = 120
+
+
 class KeyManager:
     def __init__(self, api_keys: list, vertex_api_keys: list):
+        self._model_failed_at = {}
         self.api_keys = api_keys
         self.vertex_api_keys = vertex_api_keys
         self.key_cycle = cycle(api_keys)
@@ -130,6 +136,10 @@ class KeyManager:
             if isinstance(rule, dict) and self.match_error_rule(rule, status_code, error_msg):
                 return "global"
 
+        # The caller's request is at fault, not the key
+        if status_code in (400, 404, 413, 422) and "failed_precondition" not in (error_msg or "").lower():
+            return "request"
+
         # Fallback strategy
         fallback = getattr(settings, "ERROR_RULES_FALLBACK_STRATEGY", "global")
         if fallback in ("whitelist", "model", "global"):
@@ -180,6 +190,8 @@ class KeyManager:
         if model_name:
             async with self.model_failure_count_lock:
                 model_counts = self.model_key_failure_counts.get(model_name, {})
+                if time.monotonic() - self._model_failed_at.get((model_name, key), 0) > MODEL_COOLDOWN_SECONDS:
+                    model_counts.pop(key, None)
                 if model_counts.get(key, 0) >= self.MAX_FAILURES:
                     return False
         return True
@@ -193,6 +205,8 @@ class KeyManager:
         if model_name:
             async with self.vertex_model_failure_count_lock:
                 model_counts = self.vertex_model_key_failure_counts.get(model_name, {})
+                if time.monotonic() - self._model_failed_at.get((model_name, key), 0) > MODEL_COOLDOWN_SECONDS:
+                    model_counts.pop(key, None)
                 if model_counts.get(key, 0) >= self.MAX_FAILURES:
                     return False
         return True
@@ -324,7 +338,16 @@ class KeyManager:
                 f"API key {redact_key_for_logging(api_key)} encountered transient error (Status: {status_code}, Msg: '{error_msg}'). "
                 f"Matched whitelist rules - failure count ignored."
             )
+        elif error_type == "request":
+            # 404 can differ between keys, so try another; other request errors are final
+            if status_code == 404 and retries < settings.MAX_RETRIES:
+                try:
+                    return await self.get_next_working_key(model_name=model_name)
+                except NoValidKeyError:
+                    return ""
+            return ""
         elif error_type == "model" and model_name:
+            self._model_failed_at[(model_name, api_key)] = time.monotonic()
             async with self.model_failure_count_lock:
                 if model_name not in self.model_key_failure_counts:
                     self.model_key_failure_counts[model_name] = {}
@@ -367,7 +390,16 @@ class KeyManager:
                 f"Vertex Express API key {redact_key_for_logging(api_key)} encountered transient error (Status: {status_code}, Msg: '{error_msg}'). "
                 f"Matched whitelist rules - failure count ignored."
             )
+        elif error_type == "request":
+            # 404 can differ between keys, so try another; other request errors are final
+            if status_code == 404 and retries < settings.MAX_RETRIES:
+                try:
+                    return await self.get_next_working_vertex_key(model_name=model_name)
+                except NoValidKeyError:
+                    return ""
+            return ""
         elif error_type == "model" and model_name:
+            self._model_failed_at[(model_name, api_key)] = time.monotonic()
             async with self.vertex_model_failure_count_lock:
                 if model_name not in self.vertex_model_key_failure_counts:
                     self.vertex_model_key_failure_counts[model_name] = {}
