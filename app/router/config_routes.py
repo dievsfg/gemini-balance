@@ -1,5 +1,5 @@
 """
-配置路由模块
+Configuration routes module
 """
 
 from typing import Any, Dict, List
@@ -35,7 +35,7 @@ async def update_config(config_data: Dict[str, Any], request: Request):
     try:
         await audit(request, "config.update", ",".join(sorted(config_data)))
         result = await ConfigService.update_config(config_data)
-        # 配置更新成功后，立即更新所有 logger 的级别
+        # After the configuration is updated successfully, immediately update the level of all loggers
         if "LOG_LEVEL" in config_data:
             Logger.update_log_levels(config_data["LOG_LEVEL"])
         logger.info("Log levels updated after configuration change.")

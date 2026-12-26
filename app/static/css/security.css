@@ -1,5 +1,0 @@
-body{font:14px system-ui,sans-serif;max-width:860px;margin:24px auto;padding:0 16px;color:#1f2937}
-nav{display:flex;gap:12px;align-items:center}nav button:first-of-type{margin-left:auto}
-table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #e5e7eb;padding:6px;text-align:left}
-input,button{font:inherit;padding:6px 10px}pre{white-space:pre-wrap;word-break:break-all;background:#f3f4f6;padding:8px}
-pre:empty{display:none}

@@ -13,15 +13,15 @@ const SHOW_CLASS = "show"; // For modals
 const API_KEY_REGEX = /((AIzaSy\S{33})|(AQ\.[a-zA-Z0-9_\-]{30,80}))/g;
 const PROXY_REGEX =
   /(?:https?|socks5):\/\/(?:[^:@\/]+(?::[^@\/]+)?@)?(?:[^:\/\s]+)(?::\d+)?/g;
-const VERTEX_API_KEY_REGEX = /AQ\.[a-zA-Z0-9_\-]{50}/g; // 新增 Vertex Express API Key 正则
+const VERTEX_API_KEY_REGEX = /AQ\.[a-zA-Z0-9_\-]{50}/g; // Vertex Express API key regex
 const MASKED_VALUE = "••••••••";
 
 // API Keys Pagination Constants
-const API_KEYS_PER_PAGE = 20; // 每页显示的API密钥数量
+const API_KEYS_PER_PAGE = 20; // Number of API keys per page
 let currentApiKeyPage = 1;
 let totalApiKeyPages = 1;
-let allApiKeys = []; // 存储所有API密钥数据
-let filteredApiKeys = []; // 存储过滤后的API密钥数据
+let allApiKeys = []; // All API keys
+let filteredApiKeys = []; // Filtered API keys
 
 // DOM Elements - Global Scope for frequently accessed elements
 const safetySettingsContainer = document.getElementById(
@@ -72,7 +72,7 @@ let isConfigLoaded = false;
 let isConfigSaving = false;
 
 /**
- * 更新保存与重置配置按钮的可用状态和文案，防止未加载完成或异常时误保存覆盖配置
+ * Update the state and text of the save and reset buttons, so settings are not overwritten before loading finishes or after an error
  * @param {'loading'|'ready'|'saving'|'resetting'|'error'} state
  */
 function updateConfigActionButtonsState(state) {
@@ -92,26 +92,26 @@ function updateConfigActionButtonsState(state) {
   if (state === "loading") {
     setBtnDisabled(saveBtn, true);
     setBtnDisabled(resetBtn, true);
-    if (saveBtn) saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 配置加载中...';
-    if (resetBtn) resetBtn.innerHTML = '<i class="fas fa-undo"></i> 重置配置';
+    if (saveBtn) saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Loading settings...';
+    if (resetBtn) resetBtn.innerHTML = '<i class="fas fa-undo"></i> Reset settings';
   } else if (state === "ready") {
     setBtnDisabled(saveBtn, false);
     setBtnDisabled(resetBtn, false);
-    if (saveBtn) saveBtn.innerHTML = '<i class="fas fa-save"></i> 保存配置';
-    if (resetBtn) resetBtn.innerHTML = '<i class="fas fa-undo"></i> 重置配置';
+    if (saveBtn) saveBtn.innerHTML = '<i class="fas fa-save"></i> Save settings';
+    if (resetBtn) resetBtn.innerHTML = '<i class="fas fa-undo"></i> Reset settings';
   } else if (state === "saving") {
     setBtnDisabled(saveBtn, true);
     setBtnDisabled(resetBtn, true);
-    if (saveBtn) saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 保存中...';
+    if (saveBtn) saveBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
   } else if (state === "resetting") {
     setBtnDisabled(saveBtn, true);
     setBtnDisabled(resetBtn, true);
-    if (resetBtn) resetBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 重置中...';
+    if (resetBtn) resetBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Resetting...';
   } else if (state === "error") {
     setBtnDisabled(saveBtn, true);
     setBtnDisabled(resetBtn, true);
-    if (saveBtn) saveBtn.innerHTML = '<i class="fas fa-exclamation-triangle"></i> 加载失败(禁止保存)';
-    if (resetBtn) resetBtn.innerHTML = '<i class="fas fa-undo"></i> 重置配置';
+    if (saveBtn) saveBtn.innerHTML = '<i class="fas fa-exclamation-triangle"></i> Load failed (saving disabled)';
+    if (resetBtn) resetBtn.innerHTML = '<i class="fas fa-undo"></i> Reset settings';
   }
 }
 
@@ -150,7 +150,7 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  // 检查间隔小时数输入控制
+  // Input control for the check interval in hours
   const checkIntervalInput = document.getElementById("CHECK_INTERVAL_HOURS");
   if (checkIntervalInput) {
     checkIntervalInput.addEventListener("input", function () {
@@ -168,19 +168,18 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  // 管理员登录过期时间输入控制与提示换算
+  // Input control and unit conversion hint for admin session expiry
   const sessionExpireInput = document.getElementById("ADMIN_SESSION_EXPIRE");
   const sessionExpireHint = document.getElementById("ADMIN_SESSION_EXPIRE_hint");
   if (sessionExpireInput && sessionExpireHint) {
     const updateSessionHint = function () {
       let seconds = parseFloat(sessionExpireInput.value);
       if (isNaN(seconds) || seconds < 300) {
-        sessionExpireHint.textContent = "注意：最小有效值为 300 秒 (5 分钟)。";
+        sessionExpireHint.textContent = "Note: the minimum valid value is 300 seconds (5 minutes).";
         return;
       }
-      let hours = (seconds / 3600).toFixed(1);
-      let days = (seconds / 86400).toFixed(1);
-      sessionExpireHint.textContent = `当前设置：${seconds} 秒 (约 ${hours} 小时 / ${days} 天)。`;
+      const minutes = Math.round(Math.min(seconds, 3600) / 60);
+      sessionExpireHint.textContent = `Signed out after ${minutes} minutes idle. Sessions always end after 24 hours.`;
     };
     sessionExpireInput.addEventListener("input", updateSessionHint);
     sessionExpireInput.addEventListener("change", updateSessionHint);
@@ -313,7 +312,7 @@ document.addEventListener("DOMContentLoaded", function () {
   
   if (retryFailedProxiesBtn) {
     retryFailedProxiesBtn.addEventListener("click", () => {
-      // 重试失败的代理检测
+      // Retry failed proxy checks
       checkAllProxies();
     });
   }
@@ -393,8 +392,8 @@ document.addEventListener("DOMContentLoaded", function () {
       bulkDeleteApiKeyModal,
       proxyModal,
       bulkDeleteProxyModal,
-      vertexApiKeyModal, // 新增
-      bulkDeleteVertexApiKeyModal, // 新增
+      vertexApiKeyModal, // Added
+      bulkDeleteVertexApiKeyModal, // Added
       modelHelperModal,
     ];
     modals.forEach((modal) => {
@@ -420,7 +419,7 @@ document.addEventListener("DOMContentLoaded", function () {
         });
         authTokenInput.dispatchEvent(event);
       }
-      showNotification("已生成新认证令牌", "success");
+      showNotification("New auth token generated", "success");
     });
   }
 
@@ -479,7 +478,7 @@ document.addEventListener("DOMContentLoaded", function () {
           );
           if (budgetContainer && budgetContainer.children.length === 0) {
             budgetContainer.innerHTML =
-              '<div class="text-gray-500 text-sm italic">请在上方添加思考模型，预算将自动关联。</div>';
+              '<div class="text-gray-500 text-sm italic">Add a thinking model above and its budget will be linked automatically.</div>';
           }
         }
         arrayItem.remove();
@@ -490,7 +489,7 @@ document.addEventListener("DOMContentLoaded", function () {
           parentContainer.children.length === 0
         ) {
           parentContainer.innerHTML =
-            '<div class="text-gray-500 text-sm italic">定义模型的安全过滤阈值。</div>';
+            '<div class="text-gray-500 text-sm italic">Define safety filter thresholds for models.</div>';
         }
       } else if (
         generateButton &&
@@ -509,7 +508,7 @@ document.addEventListener("DOMContentLoaded", function () {
             });
             inputField.dispatchEvent(event);
           }
-          showNotification("已生成新令牌", "success");
+          showNotification("New token generated", "success");
         }
       }
     });
@@ -765,7 +764,7 @@ async function initConfig() {
   isConfigLoaded = false;
   updateConfigActionButtonsState("loading");
   try {
-    showNotification("正在加载配置...", "info");
+    showNotification("Loading settings...", "info");
     const response = await fetch("/api/config", { cache: "no-store" });
 
     if (!response.ok) {
@@ -774,13 +773,13 @@ async function initConfig() {
 
     const config = await response.json();
 
-    // 确保数组字段有默认值
+    // Make sure array fields have defaults
     if (
       !config.API_KEYS ||
       !Array.isArray(config.API_KEYS) ||
       config.API_KEYS.length === 0
     ) {
-      config.API_KEYS = ["请在此处输入 API 密钥"];
+      config.API_KEYS = ["Enter an API key here"];
     }
 
     if (
@@ -814,48 +813,48 @@ async function initConfig() {
     ) {
       config.FILTERED_MODELS = ["gemini-1.0-pro-latest"];
     }
-    // --- 新增：处理 VERTEX_API_KEYS 默认值 ---
+    // --- Default for VERTEX_API_KEYS ---
     if (!config.VERTEX_API_KEYS || !Array.isArray(config.VERTEX_API_KEYS)) {
       config.VERTEX_API_KEYS = [];
     }
-    // --- 新增：处理 VERTEX_EXPRESS_BASE_URL 默认值 ---
+    // --- Default for VERTEX_EXPRESS_BASE_URL ---
     if (typeof config.VERTEX_EXPRESS_BASE_URL === "undefined") {
       config.VERTEX_EXPRESS_BASE_URL = "";
     }
-    // --- 新增：处理 PROXIES 默认值与代理开关默认值 ---
+    // --- Defaults for PROXIES and the proxy switch ---
     if (typeof config.PROXIES_ENABLED === "undefined") {
-      config.PROXIES_ENABLED = true; // 默认启用总开关
+      config.PROXIES_ENABLED = true; // Master switch on by default
     }
     if (!config.PROXIES || !Array.isArray(config.PROXIES)) {
-      config.PROXIES = []; // 默认为空数组
+      config.PROXIES = []; // Empty array by default
     }
     if (!config.DISABLED_PROXIES || !Array.isArray(config.DISABLED_PROXIES)) {
-      config.DISABLED_PROXIES = []; // 默认为空数组
+      config.DISABLED_PROXIES = []; // Empty array by default
     }
-    // --- 新增：处理新字段的默认值 ---
+    // --- Defaults for new fields ---
     if (!config.THINKING_MODELS || !Array.isArray(config.THINKING_MODELS)) {
-      config.THINKING_MODELS = []; // 默认为空数组
+      config.THINKING_MODELS = []; // Empty array by default
     }
     if (
       !config.THINKING_BUDGET_MAP ||
       typeof config.THINKING_BUDGET_MAP !== "object" ||
       config.THINKING_BUDGET_MAP === null
     ) {
-      config.THINKING_BUDGET_MAP = {}; // 默认为空对象
+      config.THINKING_BUDGET_MAP = {}; // Empty object by default
     }
-    // --- 新增：处理 CUSTOM_HEADERS 默认值 ---
+    // --- Default for CUSTOM_HEADERS ---
     if (
       !config.CUSTOM_HEADERS ||
       typeof config.CUSTOM_HEADERS !== "object" ||
       config.CUSTOM_HEADERS === null
     ) {
-      config.CUSTOM_HEADERS = {}; // 默认为空对象
+      config.CUSTOM_HEADERS = {}; // Empty object by default
     }
-    // --- 新增：处理 SAFETY_SETTINGS 默认值 ---
+    // --- Default for SAFETY_SETTINGS ---
     if (!config.SAFETY_SETTINGS || !Array.isArray(config.SAFETY_SETTINGS)) {
-      config.SAFETY_SETTINGS = []; // 默认为空数组
+      config.SAFETY_SETTINGS = []; // Empty array by default
     }
-    // --- 结束：处理 SAFETY_SETTINGS 默认值 ---
+    // --- End: default for SAFETY_SETTINGS ---
     if (typeof config.URL_CONTEXT_ENABLED === "undefined") {
       config.URL_CONTEXT_ENABLED = true;
     }
@@ -863,27 +862,27 @@ async function initConfig() {
       config.URL_CONTEXT_MODELS = [];
     }
  
-    // --- 新增：处理自动删除错误日志配置的默认值 ---
+    // --- Defaults for error log auto-delete settings ---
     if (typeof config.AUTO_DELETE_ERROR_LOGS_ENABLED === "undefined") {
       config.AUTO_DELETE_ERROR_LOGS_ENABLED = false;
     }
     if (typeof config.AUTO_DELETE_ERROR_LOGS_DAYS === "undefined") {
       config.AUTO_DELETE_ERROR_LOGS_DAYS = 7;
     }
-    // 错误日志是否记录请求体（默认不记录）
+    // Whether error logs record the request body (off by default)
     if (typeof config.ERROR_LOG_RECORD_REQUEST_BODY === "undefined") {
       config.ERROR_LOG_RECORD_REQUEST_BODY = false;
     }
-    // --- 结束：处理自动删除错误日志配置的默认值 ---
+    // --- End: defaults for error log auto-delete settings ---
 
-    // --- 新增：处理自动删除请求日志配置的默认值 ---
+    // --- Defaults for request log auto-delete settings ---
     if (typeof config.AUTO_DELETE_REQUEST_LOGS_ENABLED === "undefined") {
       config.AUTO_DELETE_REQUEST_LOGS_ENABLED = false;
     }
     if (typeof config.AUTO_DELETE_REQUEST_LOGS_DAYS === "undefined") {
       config.AUTO_DELETE_REQUEST_LOGS_DAYS = 30;
     }
-    // --- 结束：处理自动删除请求日志配置的默认值 ---
+    // --- End: defaults for request log auto-delete settings ---
 
     if (typeof config.RECORD_SUCCESS_LOG_DETAIL_ENABLED === "undefined") {
       config.RECORD_SUCCESS_LOG_DETAIL_ENABLED = true;
@@ -892,13 +891,13 @@ async function initConfig() {
       config.SUCCESS_LOG_MAX_RECORDS = 300;
     }
 
-    // --- 新增：处理重试间隔配置的默认值 ---
+    // --- Defaults for retry interval settings ---
     if (typeof config.RETRY_INTERVALS === "undefined") {
       config.RETRY_INTERVALS = "";
     }
-    // --- 结束：处理重试间隔配置的默认值 ---
+    // --- End: defaults for retry interval settings ---
 
-    // --- 新增：处理假流式配置的默认值 ---
+    // --- Defaults for fake streaming settings ---
     if (typeof config.FAKE_STREAM_ENABLED === "undefined") {
       config.FAKE_STREAM_ENABLED = false;
     }
@@ -923,7 +922,7 @@ async function initConfig() {
     if (typeof config.FAKE_STREAM_STREAMING_TIMEOUT_SECONDS === "undefined") {
       config.FAKE_STREAM_STREAMING_TIMEOUT_SECONDS = 120;
     }
-    // --- 结束：处理假流式配置的默认值 ---
+    // --- End: defaults for fake streaming settings ---
 
     populateForm(config);
     const expireInput = document.getElementById("ADMIN_SESSION_EXPIRE");
@@ -939,19 +938,19 @@ async function initConfig() {
     // Ensure upload provider has a default value
     const uploadProvider = document.getElementById("UPLOAD_PROVIDER");
     if (uploadProvider && !uploadProvider.value) {
-      uploadProvider.value = "smms"; // 设置默认值为 smms
+      uploadProvider.value = "smms"; // Default to smms
       toggleProviderConfig("smms");
     }
 
     isConfigLoaded = true;
     updateConfigActionButtonsState("ready");
-    showNotification("配置加载成功", "success");
+    showNotification("Settings loaded", "success");
   } catch (error) {
     isConfigLoaded = false;
     updateConfigActionButtonsState("error");
-    console.error("加载配置失败:", error);
+    console.error("Failed to load settings:", error);
     showNotification(
-      "加载配置失败，已锁定保存按钮以防数据丢失，请刷新重试: " + error.message,
+      "Failed to load settings. Saving is locked to prevent data loss; refresh and try again: " + error.message,
       "error"
     );
   }
@@ -1033,7 +1032,7 @@ function populateForm(config) {
   }
   if (!budgetItemsAdded && budgetMapContainer) {
     budgetMapContainer.innerHTML =
-      '<div class="text-gray-500 text-sm italic">请在上方添加思考模型，预算将自动关联。</div>';
+      '<div class="text-gray-500 text-sm italic">Add a thinking model above and its budget will be linked automatically.</div>';
   }
 
   // Populate CUSTOM_HEADERS
@@ -1053,7 +1052,7 @@ function populateForm(config) {
   }
   if (!customHeadersAdded && customHeadersContainer) {
     customHeadersContainer.innerHTML =
-      '<div class="text-gray-500 text-sm italic">添加自定义请求头，例如 X-Api-Key: your-key</div>';
+      '<div class="text-gray-500 text-sm italic">Add custom request headers, e.g. X-Api-Key: your-key</div>';
   }
 
   // 4. Populate other array fields (excluding THINKING_MODELS and API_KEYS)
@@ -1104,7 +1103,7 @@ function populateForm(config) {
     }
   }
 
-  // 4.1. 特殊处理API_KEYS - 使用分页
+  // 4.1. API_KEYS special case: use pagination
   if (Array.isArray(config.API_KEYS)) {
     allApiKeys = config.API_KEYS.filter(key =>
       typeof key === "string" && key.trim() !== ""
@@ -1165,10 +1164,10 @@ function populateForm(config) {
   }
   if (safetySettingsContainer && !safetyItemsAdded) {
     safetySettingsContainer.innerHTML =
-      '<div class="text-gray-500 text-sm italic">定义模型的安全过滤阈值。</div>';
+      '<div class="text-gray-500 text-sm italic">Define safety filter thresholds for models.</div>';
   }
 
-  // --- 新增：处理自动删除错误日志的字段 ---
+  // --- Error log auto-delete fields ---
   const autoDeleteEnabledCheckbox = document.getElementById(
     "AUTO_DELETE_ERROR_LOGS_ENABLED"
   );
@@ -1177,20 +1176,20 @@ function populateForm(config) {
   );
 
   if (autoDeleteEnabledCheckbox && autoDeleteDaysSelect) {
-    autoDeleteEnabledCheckbox.checked = !!config.AUTO_DELETE_ERROR_LOGS_ENABLED; // 确保是布尔值
-    autoDeleteDaysSelect.value = config.AUTO_DELETE_ERROR_LOGS_DAYS || 7; // 默认7天
+    autoDeleteEnabledCheckbox.checked = !!config.AUTO_DELETE_ERROR_LOGS_ENABLED; // ensure a boolean
+    autoDeleteDaysSelect.value = config.AUTO_DELETE_ERROR_LOGS_DAYS || 7; // 7 days by default
 
-    // 根据复选框状态设置下拉框的禁用状态
+    // Disable the dropdown according to the checkbox
     autoDeleteDaysSelect.disabled = !autoDeleteEnabledCheckbox.checked;
 
-    // 添加事件监听器
+    // Add event listener
     autoDeleteEnabledCheckbox.addEventListener("change", function () {
       autoDeleteDaysSelect.disabled = !this.checked;
     });
   }
-  // --- 结束：处理自动删除错误日志的字段 ---
+  // --- End: error log auto-delete fields ---
 
-  // --- 新增：处理自动删除请求日志的字段 ---
+  // --- Request log auto-delete fields ---
   const autoDeleteRequestEnabledCheckbox = document.getElementById(
     "AUTO_DELETE_REQUEST_LOGS_ENABLED"
   );
@@ -1210,9 +1209,9 @@ function populateForm(config) {
       autoDeleteRequestDaysSelect.disabled = !this.checked;
     });
   }
-  // --- 结束：处理自动删除请求日志的字段 ---
+  // --- End: request log auto-delete fields ---
 
-  // --- 新增：处理假流式配置的字段 ---
+  // --- Fake streaming fields ---
   const fakeStreamEnabledCheckbox = document.getElementById(
     "FAKE_STREAM_ENABLED"
   );
@@ -1268,9 +1267,9 @@ function populateForm(config) {
     fakeStreamStreamingTimeoutInput.value =
       config.FAKE_STREAM_STREAMING_TIMEOUT_SECONDS || 120;
   }
-  // --- 结束：处理假流式配置的字段 ---
+  // --- End: fake streaming fields ---
 
-  // --- 处理代理总开关 UI 状态 ---
+  // --- Proxy master switch UI state ---
   const proxiesEnabledCheckbox = document.getElementById("PROXIES_ENABLED");
   if (proxiesEnabledCheckbox) {
     proxiesEnabledCheckbox.checked = config.PROXIES_ENABLED !== false;
@@ -1287,14 +1286,14 @@ function handleBulkAddApiKeys() {
   const bulkText = apiKeyBulkInput.value;
   const extractedKeys = bulkText.match(API_KEY_REGEX) || [];
 
-  // 合并现有密钥和新密钥，去重
+  // Merge existing and new keys, removing duplicates
   const combinedKeys = new Set([...allApiKeys, ...extractedKeys]);
   const uniqueKeys = Array.from(combinedKeys);
 
-  // 更新全局密钥数组
+  // Update the global key array
   allApiKeys = uniqueKeys;
   
-  // 更新过滤后的数组
+  // Update the filtered array
   const searchTerm = apiKeySearchInput ? apiKeySearchInput.value.toLowerCase() : "";
   if (!searchTerm) {
     filteredApiKeys = [...allApiKeys];
@@ -1304,12 +1303,12 @@ function handleBulkAddApiKeys() {
     );
   }
 
-  // 重新渲染当前页
+  // Re-render the current page
   renderApiKeyPage();
   updateApiKeyPagination();
 
   closeModal(apiKeyModal);
-  showNotification(`添加/更新了 ${uniqueKeys.length} 个唯一密钥`, "success");
+  showNotification(`Added/updated ${uniqueKeys.length} unique keys`, "success");
 }
 
 /**
@@ -1320,7 +1319,7 @@ function handleApiKeySearch() {
 
   const searchTerm = apiKeySearchInput.value.toLowerCase();
   
-  // 过滤API密钥
+  // Filter API keys
   if (!searchTerm) {
     filteredApiKeys = [...allApiKeys];
   } else {
@@ -1329,52 +1328,52 @@ function handleApiKeySearch() {
     );
   }
 
-  // 重置到第一页
+  // Reset to the first page
   currentApiKeyPage = 1;
   
-  // 重新渲染当前页
+  // Re-render the current page
   renderApiKeyPage();
   updateApiKeyPagination();
 }
 
 /**
- * 渲染当前页的API密钥
+ * Render the API keys on the current page
  */
 function renderApiKeyPage() {
   const apiKeyContainer = document.getElementById("API_KEYS_container");
   if (!apiKeyContainer) return;
 
-  // 清空容器
+  // Clear the container
   apiKeyContainer.innerHTML = "";
 
-  // 计算当前页的数据范围
+  // Work out the data range for the current page
   const startIndex = (currentApiKeyPage - 1) * API_KEYS_PER_PAGE;
   const endIndex = Math.min(startIndex + API_KEYS_PER_PAGE, filteredApiKeys.length);
   const pageKeys = filteredApiKeys.slice(startIndex, endIndex);
 
-  // 渲染当前页的密钥
+  // Render the keys on the current page
   pageKeys.forEach((key) => {
     addArrayItemWithValue("API_KEYS", key);
   });
 
-  // 如果没有密钥，显示提示信息
+  // Show a message if there are no keys
   if (pageKeys.length === 0) {
     const emptyMessage = document.createElement("div");
     emptyMessage.className = "text-gray-500 text-sm italic text-center py-4";
     emptyMessage.textContent = filteredApiKeys.length === 0 ?
-      (allApiKeys.length === 0 ? "暂无API密钥" : "未找到匹配的密钥") :
-      "当前页无数据";
+      (allApiKeys.length === 0 ? "No API keys" : "No matching keys") :
+      "No data on this page";
     apiKeyContainer.appendChild(emptyMessage);
   }
 }
 
 /**
- * 更新分页控件
+ * Update the pagination controls
  */
 function updateApiKeyPagination() {
   totalApiKeyPages = Math.max(1, Math.ceil(filteredApiKeys.length / API_KEYS_PER_PAGE));
   
-  // 确保当前页在有效范围内
+  // Keep the current page in range
   if (currentApiKeyPage > totalApiKeyPages) {
     currentApiKeyPage = totalApiKeyPages;
   }
@@ -1382,7 +1381,7 @@ function updateApiKeyPagination() {
   const paginationContainer = document.getElementById("apiKeyPagination");
   if (!paginationContainer) return;
 
-  // 如果只有一页或没有数据，隐藏分页控件
+  // Hide pagination if there is only one page or no data
   if (totalApiKeyPages <= 1) {
     paginationContainer.style.display = "none";
     return;
@@ -1390,13 +1389,13 @@ function updateApiKeyPagination() {
 
   paginationContainer.style.display = "flex";
 
-  // 更新页码信息
+  // Update the page info
   const pageInfo = document.getElementById("apiKeyPageInfo");
   if (pageInfo) {
-    pageInfo.textContent = `第 ${currentApiKeyPage} 页，共 ${totalApiKeyPages} 页 (${filteredApiKeys.length} 个密钥)`;
+    pageInfo.textContent = `Page ${currentApiKeyPage} of ${totalApiKeyPages} (${filteredApiKeys.length} keys)`;
   }
 
-  // 更新按钮状态
+  // Update button states
   const prevBtn = document.getElementById("apiKeyPrevBtn");
   const nextBtn = document.getElementById("apiKeyNextBtn");
   
@@ -1416,7 +1415,7 @@ function updateApiKeyPagination() {
 }
 
 /**
- * 跳转到指定页
+ * Go to a given page
  */
 function goToApiKeyPage(page) {
   if (page < 1 || page > totalApiKeyPages) return;
@@ -1427,7 +1426,7 @@ function goToApiKeyPage(page) {
 }
 
 /**
- * 上一页
+ * Previous page
  */
 function prevApiKeyPage() {
   if (currentApiKeyPage > 1) {
@@ -1436,7 +1435,7 @@ function prevApiKeyPage() {
 }
 
 /**
- * 下一页
+ * Next page
  */
 function nextApiKeyPage() {
   if (currentApiKeyPage < totalApiKeyPages) {
@@ -1452,18 +1451,18 @@ async function handleBulkDeleteApiKeys() {
 
   const bulkText = bulkDeleteApiKeyInput.value;
   if (!bulkText.trim()) {
-    showNotification("请粘贴需要删除的 API 密钥", "warning");
+    showNotification("Paste the API keys to delete", "warning");
     return;
   }
 
   const keysToDelete = await toKeyIds(bulkText.match(API_KEY_REGEX) || []);
 
   if (keysToDelete.size === 0) {
-    showNotification("未在输入内容中提取到有效的 API 密钥格式", "warning");
+    showNotification("No valid API key format found in the input", "warning");
     return;
   }
 
-  // 从allApiKeys数组中删除匹配的密钥
+  // Remove matching keys from allApiKeys
   let deleteCount = 0;
   allApiKeys = allApiKeys.filter(key => {
     if (keysToDelete.has(key)) {
@@ -1473,7 +1472,7 @@ async function handleBulkDeleteApiKeys() {
     return true;
   });
 
-  // 更新过滤后的数组
+  // Update the filtered array
   const searchTerm = apiKeySearchInput ? apiKeySearchInput.value.toLowerCase() : "";
   if (!searchTerm) {
     filteredApiKeys = [...allApiKeys];
@@ -1483,16 +1482,16 @@ async function handleBulkDeleteApiKeys() {
     );
   }
 
-  // 重新渲染当前页
+  // Re-render the current page
   renderApiKeyPage();
   updateApiKeyPagination();
 
   closeModal(bulkDeleteApiKeyModal);
 
   if (deleteCount > 0) {
-    showNotification(`成功删除了 ${deleteCount} 个匹配的密钥`, "success");
+    showNotification(`Deleted ${deleteCount} matching keys`, "success");
   } else {
-    showNotification("列表中未找到您输入的任何密钥进行删除", "info");
+    showNotification("None of the keys you entered are in the list", "info");
   }
   bulkDeleteApiKeyInput.value = "";
 }
@@ -1507,7 +1506,7 @@ function handleBulkAddProxies() {
   const bulkText = proxyBulkInput.value;
   const extractedProxies = bulkText.match(PROXY_REGEX) || [];
 
-  // 先记录已有代理的启用/禁用状态，避免重建 DOM 时丢失开关状态
+  // Record each proxy's enabled state first so rebuilding the DOM does not lose it
   const existingStateMap = new Map();
   const currentProxyItems = proxyContainer.querySelectorAll(
     `.${ARRAY_ITEM_CLASS}`
@@ -1536,7 +1535,7 @@ function handleBulkAddProxies() {
   });
 
   closeModal(proxyModal);
-  showNotification(`添加/更新了 ${uniqueProxies.length} 个唯一代理`, "success");
+  showNotification(`Added/updated ${uniqueProxies.length} unique proxies`, "success");
 }
 
 /**
@@ -1548,14 +1547,14 @@ function handleBulkDeleteProxies() {
 
   const bulkText = bulkDeleteProxyInput.value;
   if (!bulkText.trim()) {
-    showNotification("请粘贴需要删除的代理地址", "warning");
+    showNotification("Paste the proxy addresses to delete", "warning");
     return;
   }
 
   const proxiesToDelete = new Set(bulkText.match(PROXY_REGEX) || []);
 
   if (proxiesToDelete.size === 0) {
-    showNotification("未在输入内容中提取到有效的代理地址格式", "warning");
+    showNotification("No valid proxy address format found in the input", "warning");
     return;
   }
 
@@ -1573,9 +1572,9 @@ function handleBulkDeleteProxies() {
   closeModal(bulkDeleteProxyModal);
 
   if (deleteCount > 0) {
-    showNotification(`成功删除了 ${deleteCount} 个匹配的代理`, "success");
+    showNotification(`Deleted ${deleteCount} matching proxies`, "success");
   } else {
-    showNotification("列表中未找到您输入的任何代理进行删除", "info");
+    showNotification("None of the proxies you entered are in the list", "info");
   }
   bulkDeleteProxyInput.value = "";
 }
@@ -1630,7 +1629,7 @@ function handleBulkAddVertexApiKeys() {
 
   closeModal(vertexApiKeyModal);
   showNotification(
-    `添加/更新了 ${uniqueKeys.length} 个唯一 Vertex 密钥`,
+    `Added/updated ${uniqueKeys.length} unique Vertex keys`,
     "success"
   );
   vertexApiKeyBulkInput.value = "";
@@ -1653,7 +1652,7 @@ async function handleBulkDeleteVertexApiKeys() {
 
   const bulkText = bulkDeleteVertexApiKeyInput.value;
   if (!bulkText.trim()) {
-    showNotification("请粘贴需要删除的 Vertex Express API 密钥", "warning");
+    showNotification("Paste the Vertex Express API keys to delete", "warning");
     return;
   }
 
@@ -1661,7 +1660,7 @@ async function handleBulkDeleteVertexApiKeys() {
 
   if (keysToDelete.size === 0) {
     showNotification(
-      "未在输入内容中提取到有效的 Vertex Express API 密钥格式",
+      "No valid Vertex Express API key format found in the input",
       "warning"
     );
     return;
@@ -1691,11 +1690,11 @@ async function handleBulkDeleteVertexApiKeys() {
 
   if (deleteCount > 0) {
     showNotification(
-      `成功删除了 ${deleteCount} 个匹配的 Vertex 密钥`,
+      `Deleted ${deleteCount} matching Vertex keys`,
       "success"
     );
   } else {
-    showNotification("列表中未找到您输入的任何 Vertex 密钥进行删除", "info");
+    showNotification("None of the Vertex keys you entered are in the list", "info");
   }
   bulkDeleteVertexApiKeyInput.value = "";
 }
@@ -1707,32 +1706,32 @@ async function handleBulkDeleteVertexApiKeys() {
 function switchTab(tabId) {
   console.log(`Switching to tab: ${tabId}`);
 
-  // 定义选中态和未选中态的样式
+  // Styles for selected and unselected states
   const activeStyle =
     "background-color: #3b82f6 !important; color: #ffffff !important; border: 2px solid #2563eb !important; box-shadow: 0 4px 12px -2px rgba(59, 130, 246, 0.4), 0 2px 6px -1px rgba(59, 130, 246, 0.2) !important; transform: translateY(-2px) !important; font-weight: 600 !important;";
   const inactiveStyle =
     "background-color: #f8fafc !important; color: #64748b !important; border: 2px solid #e2e8f0 !important; box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1) !important; font-weight: 500 !important; transform: none !important;";
 
-  // 更新标签按钮状态
+  // Update tab button states
   const tabButtons = document.querySelectorAll(".tab-btn");
   console.log(`Found ${tabButtons.length} tab buttons`);
 
   tabButtons.forEach((button) => {
     const buttonTabId = button.getAttribute("data-tab");
     if (buttonTabId === tabId) {
-      // 激活状态：直接设置内联样式
+      // Active: set inline styles directly
       button.classList.add("active");
-      button.setAttribute("style", activeStyle);
+      button.removeAttribute("style");
       console.log(`Applied active style to button: ${buttonTabId}`);
     } else {
-      // 非激活状态：直接设置内联样式
+      // Inactive: set inline styles directly
       button.classList.remove("active");
-      button.setAttribute("style", inactiveStyle);
+      button.removeAttribute("style");
       console.log(`Applied inactive style to button: ${buttonTabId}`);
     }
   });
 
-  // 更新内容区域
+  // Update the content area
   const sections = document.querySelectorAll(".config-section");
   sections.forEach((section) => {
     if (section.id === `${tabId}-section`) {
@@ -1778,7 +1777,7 @@ function createArrayInput(key, value, isSensitive, modelId = null) {
   input.className = inputClasses;
   if (modelId) {
     input.setAttribute("data-model-id", modelId);
-    input.placeholder = "思考模型名称";
+    input.placeholder = "Thinking model name";
   }
   return input;
 }
@@ -1793,7 +1792,7 @@ function createGenerateTokenButton() {
   generateBtn.className =
     "generate-btn px-2 py-2 text-gray-500 hover:text-primary-600 focus:outline-none rounded-r-md bg-gray-100 hover:bg-gray-200 transition-colors";
   generateBtn.innerHTML = '<i class="fas fa-dice"></i>';
-  generateBtn.title = "生成随机令牌";
+  generateBtn.title = "Generate random token";
   // Event listener will be added via delegation in DOMContentLoaded
   return generateBtn;
 }
@@ -1808,7 +1807,7 @@ function createRemoveButton() {
   removeBtn.className =
     "remove-btn text-gray-400 hover:text-red-500 focus:outline-none transition-colors duration-150";
   removeBtn.innerHTML = '<i class="fas fa-trash-alt"></i>';
-  removeBtn.title = "删除";
+  removeBtn.title = "Delete";
   // Event listener will be added via delegation in DOMContentLoaded
   return removeBtn;
 }
@@ -1820,7 +1819,7 @@ function createRemoveButton() {
 function createProxyStatusIcon() {
   const statusIcon = document.createElement("span");
   statusIcon.className = "proxy-status-icon px-2 py-2 text-gray-400";
-  statusIcon.innerHTML = '<i class="fas fa-question-circle" title="未检测"></i>';
+  statusIcon.innerHTML = '<i class="fas fa-question-circle" title="Not checked"></i>';
   statusIcon.setAttribute("data-status", "unknown");
   return statusIcon;
 }
@@ -1835,9 +1834,9 @@ function createProxyCheckButton() {
   checkBtn.className =
     "proxy-check-btn px-2 py-2 text-blue-500 hover:text-blue-700 focus:outline-none transition-colors duration-150 rounded-r-md";
   checkBtn.innerHTML = '<i class="fas fa-globe"></i>';
-  checkBtn.title = "检测此代理";
+  checkBtn.title = "Check this proxy";
   
-  // 添加点击事件监听器
+  // Add click event listener
   checkBtn.addEventListener("click", function(e) {
     e.preventDefault();
     e.stopPropagation();
@@ -1845,7 +1844,7 @@ function createProxyCheckButton() {
     if (inputElement && inputElement.value.trim()) {
       checkSingleProxy(inputElement.value.trim(), this);
     } else {
-      showNotification("请先输入代理地址", "warning");
+      showNotification("Enter a proxy address first", "warning");
     }
   });
   
@@ -1870,7 +1869,7 @@ function addArrayItem(key) {
 }
 
 /**
- * 根据代理总开关状态更新代理列表区域的视觉提示
+ * Update the proxy list's visual cue according to the master switch
  */
 function updateProxiesEnabledUIState() {
   const proxiesEnabledCheckbox = document.getElementById("PROXIES_ENABLED");
@@ -1888,16 +1887,16 @@ function updateProxiesEnabledUIState() {
 }
 
 /**
- * 创建单条代理的启用/禁用开关
- * @param {boolean} isEnabled - 初始是否启用
- * @param {HTMLElement} inputWrapper - 输入行包装容器，用于同步禁用灰显样式
- * @returns {HTMLElement} 开关容器元素
+ * Create the enable/disable switch for one proxy
+ * @param {boolean} isEnabled - Whether it starts enabled
+ * @param {HTMLElement} inputWrapper - Input row wrapper, used to keep the greyed-out style in sync
+ * @returns {HTMLElement} Switch container element
  */
 function createProxyEnableToggle(isEnabled, inputWrapper) {
   const toggleId = `proxy_toggle_${generateUUID()}`;
   const wrapper = document.createElement("div");
   wrapper.className = "proxy-row-toggle-wrap mr-1 select-none";
-  wrapper.title = isEnabled ? "已启用该代理（点击停用）" : "已停用该代理（点击启用）";
+  wrapper.title = isEnabled ? "Proxy enabled (click to disable)" : "Proxy disabled (click to enable)";
 
   const checkbox = document.createElement("input");
   checkbox.type = "checkbox";
@@ -1914,8 +1913,8 @@ function createProxyEnableToggle(isEnabled, inputWrapper) {
   const syncVisualState = () => {
     const active = checkbox.checked;
     wrapper.title = active
-      ? "已启用该代理（点击停用）"
-      : "已停用该代理（点击启用）";
+      ? "Proxy enabled (click to disable)"
+      : "Proxy disabled (click to enable)";
     if (inputWrapper) {
       inputWrapper.classList.toggle("proxy-item-disabled", !active);
     }
@@ -1943,9 +1942,9 @@ function addArrayItemWithValue(key, value, isEnabled = true) {
 
   const isThinkingModel = key === "THINKING_MODELS";
   const isAllowedToken = key === "ALLOWED_TOKENS";
-  const isVertexApiKey = key === "VERTEX_API_KEYS"; // 新增判断
-  const isProxy = key === "PROXIES"; // 新增代理判断
-  const isSensitive = key === "API_KEYS" || isAllowedToken || isVertexApiKey; // 更新敏感判断
+  const isVertexApiKey = key === "VERTEX_API_KEYS"; // added check
+  const isProxy = key === "PROXIES"; // added proxy check
+  const isSensitive = key === "API_KEYS" || isAllowedToken || isVertexApiKey; // updated sensitive check
   const modelId = isThinkingModel ? generateUUID() : null;
 
   const arrayItem = document.createElement("div");
@@ -1958,8 +1957,6 @@ function addArrayItemWithValue(key, value, isEnabled = true) {
   inputWrapper.className =
     "flex items-center flex-grow rounded-md focus-within:border-blue-500 focus-within:ring focus-within:ring-blue-500 focus-within:ring-opacity-50";
   // Apply light theme border directly via style
-  inputWrapper.style.border = "1px solid rgba(0, 0, 0, 0.12)";
-  inputWrapper.style.backgroundColor = "transparent"; // Ensure wrapper is transparent
 
   const input = createArrayInput(
     key,
@@ -1973,7 +1970,7 @@ function addArrayItemWithValue(key, value, isEnabled = true) {
     const generateBtn = createGenerateTokenButton();
     inputWrapper.appendChild(generateBtn);
   } else if (isProxy) {
-    // 为代理添加状态显示、检测按钮和单独启用开关
+    // Add status icon, check button and individual enable switch for proxies
     const proxyStatusIcon = createProxyStatusIcon();
     inputWrapper.appendChild(proxyStatusIcon);
 
@@ -2039,7 +2036,7 @@ function createAndAppendBudgetMapItem(mapKey, mapValue, modelId) {
   const keyInput = document.createElement("input");
   keyInput.type = "text";
   keyInput.value = mapKey;
-  keyInput.placeholder = "模型名称 (自动关联)";
+  keyInput.placeholder = "Model name (auto-linked)";
   keyInput.readOnly = true;
   keyInput.className = `${MAP_KEY_INPUT_CLASS} flex-grow px-3 py-2 border border-gray-300 rounded-md focus:outline-none bg-gray-100 text-gray-500`;
   keyInput.setAttribute("data-model-id", modelId);
@@ -2048,7 +2045,7 @@ function createAndAppendBudgetMapItem(mapKey, mapValue, modelId) {
   valueInput.type = "number";
   const intValue = parseInt(mapValue, 10);
   valueInput.value = isNaN(intValue) ? -1 : intValue;
-  valueInput.placeholder = "预算 (整数)";
+  valueInput.placeholder = "Budget (integer)";
   valueInput.className = `${MAP_VALUE_INPUT_CLASS} w-24 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:border-primary-500 focus:ring focus:ring-primary-200 focus:ring-opacity-50`;
   valueInput.min = -1;
   valueInput.max = 32767;
@@ -2065,9 +2062,9 @@ function createAndAppendBudgetMapItem(mapKey, mapValue, modelId) {
   // Remove Button - Removed for budget map items
   // const removeBtn = document.createElement('button');
   // removeBtn.type = 'button';
-  // removeBtn.className = 'remove-btn text-gray-300 cursor-not-allowed focus:outline-none'; // Kept original class for reference
+  // removeBtn.className = 'remove-btn text-gray-600 cursor-not-allowed focus:outline-none'; // Kept original class for reference
   // removeBtn.innerHTML = '<i class="fas fa-trash-alt"></i>';
-  // removeBtn.title = '请从上方模型列表删除';
+  // removeBtn.title = 'Delete from the model list above';
   // removeBtn.disabled = true;
 
   mapItem.appendChild(keyInput);
@@ -2127,7 +2124,7 @@ function createAndAppendCustomHeaderItem(key, value) {
     headerItem.remove();
     if (container.children.length === 0) {
       container.innerHTML =
-        '<div class="text-gray-500 text-sm italic">添加自定义请求头，例如 X-Api-Key: your-key</div>';
+        '<div class="text-gray-500 text-sm italic">Add custom request headers, e.g. X-Api-Key: your-key</div>';
     }
   });
 
@@ -2145,7 +2142,7 @@ function createAndAppendCustomHeaderItem(key, value) {
 function collectFormData() {
   const formData = {};
 
-  // 处理普通输入和 select
+  // Handle plain inputs and selects
   const inputsAndSelects = document.querySelectorAll(
     'input[type="text"], input[type="number"], input[type="password"], select, textarea'
   );
@@ -2186,7 +2183,7 @@ function collectFormData() {
   arrayContainers.forEach((container) => {
     const key = container.id.replace("_container", "");
     
-    // 特殊处理API_KEYS - 使用全局数组而不是DOM元素
+    // API_KEYS special case: use the global array, not DOM elements
     if (key === "API_KEYS") {
       formData[key] = allApiKeys.filter(
         (value) => value && value.trim() !== "" && value !== MASKED_VALUE
@@ -2194,7 +2191,7 @@ function collectFormData() {
       return;
     }
 
-    // 特殊处理 PROXIES：同时收集启用和禁用的代理列表
+    // PROXIES special case: collect both enabled and disabled proxies
     if (key === "PROXIES") {
       const proxiesList = [];
       const disabledProxiesSet = new Set();
@@ -2293,7 +2290,7 @@ function collectFormData() {
     });
   }
 
-  // --- 收集错误分类规则配置 ---
+  // --- Collect error classification rules ---
   const ERROR_RULE_KEYS_COLLECT = [
     "ERROR_RULES_WHITELIST",
     "ERROR_RULES_MODEL_LEVEL",
@@ -2303,7 +2300,7 @@ function collectFormData() {
     formData[ruleKey] = collectErrorRules(ruleKey);
   });
 
-  // --- 新增：收集自动删除错误日志的配置 ---
+  // --- Collect error log auto-delete settings ---
   const autoDeleteEnabledCheckbox = document.getElementById(
     "AUTO_DELETE_ERROR_LOGS_ENABLED"
   );
@@ -2316,17 +2313,17 @@ function collectFormData() {
     "AUTO_DELETE_ERROR_LOGS_DAYS"
   );
   if (autoDeleteDaysSelect) {
-    // 如果复选框未选中，则不应提交天数，或者可以提交一个默认/无效值，
-    // 但后端应该只在 ENABLED 为 true 时才关心 DAYS。
-    // 这里我们总是收集它，后端逻辑会处理。
+    // If the checkbox is unchecked, the days should not be submitted, or a default/invalid value could be sent,
+    // but the backend should only care about DAYS when ENABLED is true.
+    // Always collect it here; the backend handles it.
     formData["AUTO_DELETE_ERROR_LOGS_DAYS"] = parseInt(
       autoDeleteDaysSelect.value,
       10
     );
   }
-  // --- 结束：收集自动删除错误日志的配置 ---
+  // --- End: collect error log auto-delete settings ---
 
-  // --- 新增：收集自动删除请求日志的配置 ---
+  // --- Collect request log auto-delete settings ---
   const autoDeleteRequestEnabledCheckbox = document.getElementById(
     "AUTO_DELETE_REQUEST_LOGS_ENABLED"
   );
@@ -2344,9 +2341,9 @@ function collectFormData() {
       10
     );
   }
-  // --- 结束：收集自动删除请求日志的配置 ---
+  // --- End: collect request log auto-delete settings ---
 
-  // --- 新增：收集假流式配置 ---
+  // --- Collect fake streaming settings ---
   const fakeStreamEnabledCheckbox = document.getElementById(
     "FAKE_STREAM_ENABLED"
   );
@@ -2408,7 +2405,7 @@ function collectFormData() {
       10
     );
   }
-  // --- 结束：收集假流式配置 ---
+  // --- End: collect fake streaming settings ---
 
   return formData;
 }
@@ -2420,12 +2417,12 @@ async function stopScheduler() {
   try {
     const response = await fetch("/api/scheduler/stop", { method: "POST" });
     if (!response.ok) {
-      console.warn(`停止定时任务失败: ${response.status}`);
+      console.warn(`Failed to stop scheduled tasks: ${response.status}`);
     } else {
-      console.log("定时任务已停止");
+      console.log("Scheduled tasks stopped");
     }
   } catch (error) {
-    console.error("调用停止定时任务API时出错:", error);
+    console.error("Error calling the stop scheduled tasks API:", error);
   }
 }
 
@@ -2436,24 +2433,24 @@ async function startScheduler() {
   try {
     const response = await fetch("/api/scheduler/start", { method: "POST" });
     if (!response.ok) {
-      console.warn(`启动定时任务失败: ${response.status}`);
+      console.warn(`Failed to start scheduled tasks: ${response.status}`);
     } else {
-      console.log("定时任务已启动");
+      console.log("Scheduled tasks started");
     }
   } catch (error) {
-    console.error("调用启动定时任务API时出错:", error);
+    console.error("Error calling the start scheduled tasks API:", error);
   }
 }
 
 /**
- * 校验处于 JSON 视图模式下的错误分类规则语法是否合法
+ * Validate the syntax of error classification rules in JSON view
  * @returns {{ valid: boolean, error?: string }}
  */
 function validateErrorRulesBeforeSave() {
   const ruleMeta = [
-    { key: "ERROR_RULES_WHITELIST", label: "白名单错误类型" },
-    { key: "ERROR_RULES_MODEL_LEVEL", label: "模型级错误类型" },
-    { key: "ERROR_RULES_GLOBAL_LEVEL", label: "全局错误类型" },
+    { key: "ERROR_RULES_WHITELIST", label: "Whitelisted error types" },
+    { key: "ERROR_RULES_MODEL_LEVEL", label: "Model-level error types" },
+    { key: "ERROR_RULES_GLOBAL_LEVEL", label: "Global error types" },
   ];
 
   for (const { key, label } of ruleMeta) {
@@ -2468,13 +2465,13 @@ function validateErrorRulesBeforeSave() {
           if (!Array.isArray(parsed)) {
             return {
               valid: false,
-              error: `${label} 的 JSON 必须是数组格式 [ {...} ]`,
+              error: `${label}: JSON must be an array [ {...} ]`,
             };
           }
         } catch (err) {
           return {
             valid: false,
-            error: `${label} 的 JSON 语法有误: ${err.message}`,
+            error: `${label}: invalid JSON syntax: ${err.message}`,
           };
         }
       }
@@ -2488,7 +2485,7 @@ function validateErrorRulesBeforeSave() {
  */
 async function saveConfig() {
   if (!isConfigLoaded) {
-    showNotification("配置尚未加载完成或加载失败，禁止保存以防数据丢失", "warning");
+    showNotification("Settings are still loading or failed to load; saving is disabled to prevent data loss", "warning");
     return;
   }
   if (isConfigSaving) {
@@ -2507,9 +2504,9 @@ async function saveConfig() {
   try {
     const formData = collectFormData();
 
-    showNotification("正在保存配置...", "info");
+    showNotification("Saving settings...", "info");
 
-    // 1. 停止定时任务
+    // 1. Stop scheduled tasks
     await stopScheduler();
 
     const response = await fetch("/api/config", {
@@ -2529,19 +2526,19 @@ async function saveConfig() {
 
     const result = await response.json();
 
-    // 移除居中的 saveStatus 提示
+    // Centered saveStatus message removed
 
-    showNotification("配置保存成功", "success");
+    showNotification("Settings saved", "success");
 
-    // 3. 启动新的定时任务
+    // 3. Start new scheduled tasks
     await startScheduler();
   } catch (error) {
-    console.error("保存配置失败:", error);
-    // 保存失败时，也尝试重启定时任务，以防万一
+    console.error("Failed to save settings:", error);
+    // If saving fails, still try to restart scheduled tasks, just in case
     await startScheduler();
-    // 移除居中的 saveStatus 提示
+    // Centered saveStatus message removed
 
-    showNotification("保存配置失败: " + error.message, "error");
+    showNotification("Failed to save settings: " + error.message, "error");
   } finally {
     isConfigSaving = false;
     updateConfigActionButtonsState(isConfigLoaded ? "ready" : "error");
@@ -2553,14 +2550,14 @@ async function saveConfig() {
  * @param {Event} [event] - The click event, if triggered by a button.
  */
 function resetConfig(event) {
-  // 阻止事件冒泡和默认行为
+  // Stop event propagation and default behavior
   if (event) {
     event.preventDefault();
     event.stopPropagation();
   }
 
   if (!isConfigLoaded || isConfigSaving) {
-    showNotification("配置尚未加载完成或正在操作中，请稍候", "warning");
+    showNotification("Settings are still loading or an operation is in progress; please wait", "warning");
     return;
   }
 
@@ -2581,7 +2578,7 @@ function resetConfig(event) {
       console.error(
         "Reset confirmation modal not found! Falling back to default confirm."
       );
-      if (confirm("确定要重置所有配置吗？这将恢复到默认值。")) {
+      if (confirm("Reset all settings? This restores the default values.")) {
         executeReset();
       }
     }
@@ -2597,9 +2594,9 @@ async function executeReset() {
   updateConfigActionButtonsState("resetting");
 
   try {
-    showNotification("正在重置配置...", "info");
+    showNotification("Resetting settings...", "info");
 
-    // 1. 停止定时任务
+    // 1. Stop scheduled tasks
     await stopScheduler();
     const response = await fetch("/api/config/reset", { method: "POST" });
     if (!response.ok) {
@@ -2628,14 +2625,14 @@ async function executeReset() {
       });
     }
     isConfigLoaded = true;
-    showNotification("配置已重置为默认值", "success");
+    showNotification("Settings reset to defaults", "success");
 
-    // 3. 启动新的定时任务
+    // 3. Start new scheduled tasks
     await startScheduler();
   } catch (error) {
-    console.error("重置配置失败:", error);
-    showNotification("重置配置失败: " + error.message, "error");
-    // 重置失败时，也尝试重启定时任务
+    console.error("Failed to reset settings:", error);
+    showNotification("Failed to reset settings: " + error.message, "error");
+    // If reset fails, still try to restart scheduled tasks
     await startScheduler();
   } finally {
     isConfigSaving = false;
@@ -2648,27 +2645,6 @@ async function executeReset() {
  * @param {string} message - The message to display.
  * @param {string} [type='info'] - The type of notification ('info', 'success', 'error', 'warning').
  */
-function showNotification(message, type = "info") {
-  const notification = document.getElementById("notification");
-  notification.textContent = message;
-
-  // 统一样式为黑色半透明，与 keys_status.js 保持一致
-  notification.classList.remove("bg-danger-500");
-  notification.classList.add("bg-black");
-  notification.style.backgroundColor = "rgba(0,0,0,0.8)";
-  notification.style.color = "#fff";
-
-  // 应用过渡效果
-  notification.style.opacity = "1";
-  notification.style.transform = "translate(-50%, 0)";
-
-  // 设置自动消失
-  setTimeout(() => {
-    notification.style.opacity = "0";
-    notification.style.transform = "translate(-50%, 10px)";
-  }, 3000);
-}
-
 /**
  * Refreshes the configuration smoothly without reloading the whole page.
  * @param {HTMLButtonElement} [button] - The button that triggered the refresh (to show loading state).
@@ -2746,7 +2722,7 @@ function addSafetySettingItem(category = "", threshold = "") {
     return;
   }
 
-  // 如果容器当前只有占位符，则清除它
+  // Clear the container if it only holds the placeholder
   const placeholder = container.querySelector(".text-gray-500.italic");
   if (
     placeholder &&
@@ -2761,14 +2737,14 @@ function addSafetySettingItem(category = "", threshold = "") {
     "HARM_CATEGORY_HATE_SPEECH",
     "HARM_CATEGORY_SEXUALLY_EXPLICIT",
     "HARM_CATEGORY_DANGEROUS_CONTENT",
-    "HARM_CATEGORY_CIVIC_INTEGRITY", // 根据需要添加或移除
+    "HARM_CATEGORY_CIVIC_INTEGRITY", // add or remove as needed
   ];
   const harmThresholds = [
     "BLOCK_NONE",
     "BLOCK_LOW_AND_ABOVE",
     "BLOCK_MEDIUM_AND_ABOVE",
     "BLOCK_ONLY_HIGH",
-    "OFF", // 根据 Google API 文档添加或移除
+    "OFF", // add or remove per the Google API docs
   ];
 
   const settingItem = document.createElement("div");
@@ -2801,7 +2777,7 @@ function addSafetySettingItem(category = "", threshold = "") {
   removeBtn.className =
     "remove-btn text-gray-400 hover:text-red-500 focus:outline-none transition-colors duration-150";
   removeBtn.innerHTML = '<i class="fas fa-trash-alt"></i>';
-  removeBtn.title = "删除此设置";
+  removeBtn.title = "Delete this setting";
   // Event listener for removeBtn is now handled by event delegation in DOMContentLoaded
 
   settingItem.appendChild(categorySelect);
@@ -2817,7 +2793,7 @@ async function fetchModels() {
     return cachedModelsList;
   }
   try {
-    showNotification("正在从 /api/config/ui/models 加载模型列表...", "info");
+    showNotification("Loading model list from /api/config/ui/models...", "info");
     const response = await fetch("/api/config/ui/models");
     if (!response.ok) {
       const errorData = await response.text();
@@ -2831,15 +2807,15 @@ async function fetchModels() {
       Array.isArray(responseData.data)
     ) {
       cachedModelsList = responseData.data; // Use responseData.data
-      showNotification("模型列表加载成功", "success");
+      showNotification("Model list loaded", "success");
       return cachedModelsList;
     } else {
       console.error("Invalid model list format received:", responseData);
-      throw new Error("模型列表格式无效或请求未成功");
+      throw new Error("Invalid model list format or unsuccessful request");
     }
   } catch (error) {
-    console.error("加载模型列表失败:", error);
-    showNotification(`加载模型列表失败: ${error.message}`, "error");
+    console.error("Failed to load model list:", error);
+    showNotification(`Failed to load model list: ${error.message}`, "error");
     cachedModelsList = []; // Avoid repeated fetches on error for this session, or set to null to retry
     return [];
   }
@@ -2849,7 +2825,7 @@ function renderModelsInModal() {
   if (!modelHelperListContainer) return;
   if (!cachedModelsList) {
     modelHelperListContainer.innerHTML =
-      '<p class="text-gray-400 text-sm italic">模型列表尚未加载。</p>';
+      '<p class="text-gray-400 text-sm italic">Model list not loaded yet.</p>';
     return;
   }
 
@@ -2862,7 +2838,7 @@ function renderModelsInModal() {
 
   if (filteredModels.length === 0) {
     modelHelperListContainer.innerHTML =
-      '<p class="text-gray-400 text-sm italic">未找到匹配的模型。</p>';
+      '<p class="text-gray-400 text-sm italic">No matching models.</p>';
     return;
   }
 
@@ -2884,7 +2860,7 @@ function renderModelsInModal() {
 async function openModelHelperModal() {
   if (!currentModelHelperTarget) {
     console.error("Model helper target not set.");
-    showNotification("无法打开模型助手：目标未设置", "error");
+    showNotification("Cannot open the model helper: no target set", "error");
     return;
   }
 
@@ -2900,12 +2876,12 @@ async function openModelHelperModal() {
         `label[for="${currentModelHelperTarget.target.id}"]`
       );
       modelHelperTitleElement.textContent = label
-        ? `为 "${label.textContent.trim()}" 选择模型`
-        : "选择模型";
+        ? `Select a model for "${label.textContent.trim()}"`
+        : "Select a model";
     } else if (currentModelHelperTarget.type === "array") {
-      modelHelperTitleElement.textContent = `为 ${currentModelHelperTarget.targetKey} 添加模型`;
+      modelHelperTitleElement.textContent = `Add a model to ${currentModelHelperTarget.targetKey}`;
     } else {
-      modelHelperTitleElement.textContent = "选择模型";
+      modelHelperTitleElement.textContent = "Select a model";
     }
   }
   if (modelHelperSearchInput) modelHelperSearchInput.value = ""; // Clear search on open
@@ -2951,21 +2927,21 @@ function handleModelSelection(selectedModelId) {
 // -- Proxy Check Functions --
 
 /**
- * 检测单个代理是否可用
- * @param {string} proxy - 代理地址
- * @param {HTMLElement} buttonElement - 触发检测的按钮元素
+ * Check whether a single proxy is available
+ * @param {string} proxy - Proxy address
+ * @param {HTMLElement} buttonElement - Button element that triggered the check
  */
 async function checkSingleProxy(proxy, buttonElement) {
   const statusIcon = buttonElement.parentElement.querySelector('.proxy-status-icon');
   const originalButtonContent = buttonElement.innerHTML;
   
   try {
-    // 更新UI状态为检测中
+    // Set the UI to checking
     buttonElement.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
     buttonElement.disabled = true;
     if (statusIcon) {
       statusIcon.className = "proxy-status-icon px-2 py-2 text-blue-500";
-      statusIcon.innerHTML = '<i class="fas fa-spinner fa-spin" title="检测中..."></i>';
+      statusIcon.innerHTML = '<i class="fas fa-spinner fa-spin" title="Checking..."></i>';
       statusIcon.setAttribute("data-status", "checking");
     }
     
@@ -2981,55 +2957,55 @@ async function checkSingleProxy(proxy, buttonElement) {
     });
     
     if (!response.ok) {
-      throw new Error(`检测请求失败: ${response.status}`);
+      throw new Error(`Check request failed: ${response.status}`);
     }
     
     const result = await response.json();
     updateProxyStatus(statusIcon, result);
     
-    // 显示检测结果通知
+    // Notify the check result
     if (result.is_available) {
-      showNotification(`代理可用 (${result.response_time}s)`, "success");
+      showNotification(`Proxy available (${result.response_time}s)`, "success");
     } else {
-      showNotification(`代理不可用: ${result.error_message}`, "error");
+      showNotification(`Proxy unavailable: ${result.error_message}`, "error");
     }
     
   } catch (error) {
-    console.error('代理检测失败:', error);
+    console.error('Proxy check failed:', error);
     if (statusIcon) {
       statusIcon.className = "proxy-status-icon px-2 py-2 text-red-500";
-      statusIcon.innerHTML = '<i class="fas fa-times-circle" title="检测失败"></i>';
+      statusIcon.innerHTML = '<i class="fas fa-times-circle" title="Check failed"></i>';
       statusIcon.setAttribute("data-status", "error");
     }
-    showNotification(`检测失败: ${error.message}`, "error");
+    showNotification(`Check failed: ${error.message}`, "error");
   } finally {
-    // 恢复按钮状态
+    // Restore the button state
     buttonElement.innerHTML = originalButtonContent;
     buttonElement.disabled = false;
   }
 }
 
 /**
- * 更新代理状态图标
- * @param {HTMLElement} statusIcon - 状态图标元素
- * @param {Object} result - 检测结果
+ * Update the proxy status icon
+ * @param {HTMLElement} statusIcon - Status icon element
+ * @param {Object} result - Check result
  */
 function updateProxyStatus(statusIcon, result) {
   if (!statusIcon) return;
   
   if (result.is_available) {
     statusIcon.className = "proxy-status-icon px-2 py-2 text-green-500";
-    statusIcon.innerHTML = `<i class="fas fa-check-circle" title="可用 (${result.response_time}s)"></i>`;
+    statusIcon.innerHTML = `<i class="fas fa-check-circle" title="Available (${result.response_time}s)"></i>`;
     statusIcon.setAttribute("data-status", "available");
   } else {
     statusIcon.className = "proxy-status-icon px-2 py-2 text-red-500";
-    statusIcon.innerHTML = `<i class="fas fa-times-circle" title="不可用: ${esc(result.error_message)}"></i>`;
+    statusIcon.innerHTML = `<i class="fas fa-times-circle" title="Unavailable: ${esc(result.error_message)}"></i>`;
     statusIcon.setAttribute("data-status", "unavailable");
   }
 }
 
 /**
- * 检测所有代理
+ * Check all proxies
  */
 async function checkAllProxies() {
   const proxyContainer = document.getElementById("PROXIES_container");
@@ -3041,16 +3017,16 @@ async function checkAllProxies() {
     .filter(proxy => proxy.length > 0);
   
   if (proxies.length === 0) {
-    showNotification("没有代理需要检测", "warning");
+    showNotification("No proxies to check", "warning");
     return;
   }
   
-  // 打开检测结果模态框
+  // Open the check results modal
   const proxyCheckModal = document.getElementById("proxyCheckModal");
   if (proxyCheckModal) {
     openModal(proxyCheckModal);
     
-    // 显示进度
+    // Show progress
     const progressContainer = document.getElementById("proxyCheckProgress");
     const summaryContainer = document.getElementById("proxyCheckSummary");
     const resultsContainer = document.getElementById("proxyCheckResults");
@@ -3059,7 +3035,7 @@ async function checkAllProxies() {
     if (summaryContainer) summaryContainer.classList.add("hidden");
     if (resultsContainer) resultsContainer.innerHTML = "";
     
-    // 更新总数
+    // Update the total
     const totalCountElement = document.getElementById("totalCount");
     if (totalCountElement) totalCountElement.textContent = proxies.length;
     
@@ -3077,7 +3053,7 @@ async function checkAllProxies() {
       });
       
       if (!response.ok) {
-        throw new Error(`批量检测请求失败: ${response.status}`);
+        throw new Error(`Bulk check request failed: ${response.status}`);
       }
       
       const results = await response.json();
@@ -3085,21 +3061,21 @@ async function checkAllProxies() {
       updateProxyStatusInList(results);
       
     } catch (error) {
-      console.error('批量代理检测失败:', error);
-      showNotification(`批量检测失败: ${error.message}`, "error");
+      console.error('Bulk proxy check failed:', error);
+      showNotification(`Bulk check failed: ${error.message}`, "error");
       if (resultsContainer) {
-        resultsContainer.innerHTML = `<div class="text-red-500 text-center py-4">检测失败: ${esc(error.message)}</div>`;
+        resultsContainer.innerHTML = `<div class="text-red-500 text-center py-4">Check failed: ${esc(error.message)}</div>`;
       }
     } finally {
-      // 隐藏进度
+      // Hide progress
       if (progressContainer) progressContainer.classList.add("hidden");
     }
   }
 }
 
 /**
- * 显示代理检测结果
- * @param {Array} results - 检测结果数组
+ * Show proxy check results
+ * @param {Array} results - Array of check results
  */
 function displayProxyCheckResults(results) {
   const summaryContainer = document.getElementById("proxyCheckSummary");
@@ -3110,16 +3086,16 @@ function displayProxyCheckResults(results) {
   
   if (!resultsContainer) return;
   
-  // 统计结果
+  // Tally the results
   const availableCount = results.filter(r => r.is_available).length;
   const unavailableCount = results.length - availableCount;
   
-  // 更新概览
+  // Update the summary
   if (availableCountElement) availableCountElement.textContent = availableCount;
   if (unavailableCountElement) unavailableCountElement.textContent = unavailableCount;
   if (summaryContainer) summaryContainer.classList.remove("hidden");
   
-  // 显示重试按钮（如果有失败的代理）
+  // Show the retry button (if any proxy failed)
   if (retryButton) {
     if (unavailableCount > 0) {
       retryButton.classList.remove("hidden");
@@ -3128,7 +3104,7 @@ function displayProxyCheckResults(results) {
     }
   }
   
-  // 清空并填充结果
+  // Clear and fill in the results
   resultsContainer.innerHTML = "";
   
   results.forEach(result => {
@@ -3155,7 +3131,7 @@ function displayProxyCheckResults(results) {
       </div>
       <div class="flex items-center">
         <span class="text-sm ${result.is_available ? 'text-green-700' : 'text-red-700'}">
-          ${result.is_available ? '可用' : '不可用'}
+          ${result.is_available ? 'Available' : 'Unavailable'}
         </span>
         ${errorText}
       </div>
@@ -3166,8 +3142,8 @@ function displayProxyCheckResults(results) {
 }
 
 /**
- * 根据检测结果更新代理列表中的状态图标
- * @param {Array} results - 检测结果数组
+ * Update status icons in the proxy list from the check results
+ * @param {Array} results - Array of check results
  */
 function updateProxyStatusInList(results) {
   const proxyContainer = document.getElementById("PROXIES_container");
@@ -3187,13 +3163,13 @@ function updateProxyStatusInList(results) {
 // -- End Proxy Check Functions --
 
 // ==========================================
-// 错误分类规则 (Error Rules) 可视化与 JSON 视图管理
+// Error rules: visual and JSON view management
 // ==========================================
 
 /**
- * 渲染指定规则集的可视化表格
- * @param {string} ruleKey - 规则配置项键名
- * @param {Array} rules - 规则列表
+ * Render the visual table for a rule set
+ * @param {string} ruleKey - Setting key of the rule set
+ * @param {Array} rules - List of rules
  */
 function renderErrorRules(ruleKey, rules) {
   const tableContainer = document.getElementById(`ruleTable_${ruleKey}`);
@@ -3206,7 +3182,7 @@ function renderErrorRules(ruleKey, rules) {
   if (validRules.length === 0) {
     tableContainer.innerHTML = `
       <div class="no-rule-hint text-xs text-gray-400 italic py-2 px-3 border border-dashed border-gray-300 rounded-lg text-center">
-        暂无规则，点击右上角「+ 添加规则」创建
+        No rules yet. Click "+ Add rule" at the top right to create one
       </div>
     `;
   } else {
@@ -3221,13 +3197,13 @@ function renderErrorRules(ruleKey, rules) {
 }
 
 /**
- * 创建单条规则的可视化行 DOM
+ * Create the visual row DOM for one rule
  */
 function appendRuleRowElement(ruleKey, rule = {}) {
   const tableContainer = document.getElementById(`ruleTable_${ruleKey}`);
   if (!tableContainer) return;
 
-  // 移除暂无提示
+  // Remove the empty-state message
   const hint = tableContainer.querySelector(".no-rule-hint");
   if (hint) hint.remove();
 
@@ -3235,7 +3211,7 @@ function appendRuleRowElement(ruleKey, rule = {}) {
   row.className =
     "rule-row bg-white/80 p-3 rounded-xl border border-gray-200/90 shadow-sm space-y-2.5 transition hover:border-blue-300";
 
-  // 解析各个字段
+  // Parse each field
   const statusCode =
     rule.status_code !== undefined && rule.status_code !== null
       ? rule.status_code
@@ -3260,39 +3236,39 @@ function appendRuleRowElement(ruleKey, rule = {}) {
   row.innerHTML = `
     <div class="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
       <div class="md:col-span-2">
-        <label class="block text-[11px] font-medium text-gray-500 mb-0.5">HTTP状态码</label>
+        <label class="block text-[11px] font-medium text-gray-500 mb-0.5">HTTP status code</label>
         <input
           type="text"
-          placeholder="如 500 (空为*)"
+          placeholder="e.g. 500 (empty means *)"
           value="${escapeHtml(String(statusCode))}"
           class="rule-status-code w-full px-2.5 py-1.5 rounded-lg text-xs font-mono form-input-themed"
         />
       </div>
       <div class="md:col-span-4">
-        <label class="block text-[11px] font-medium text-gray-500 mb-0.5">必须包含字符 (含空格)</label>
+        <label class="block text-[11px] font-medium text-gray-500 mb-0.5">Must contain (spaces count)</label>
         <input
           type="text"
-          placeholder="如 Server disconnected"
+          placeholder="e.g. Server disconnected"
           value="${escapeHtml(containsStr)}"
           class="rule-contains w-full px-2.5 py-1.5 rounded-lg text-xs form-input-themed"
-          title="多个关键字可用 | 分隔，支持任意空格及特殊字符"
+          title="Separate multiple keywords with |; any spaces and special characters are allowed"
         />
       </div>
       <div class="md:col-span-3">
-        <label class="block text-[11px] font-medium text-gray-500 mb-0.5">排除字符 (包含则不匹配)</label>
+        <label class="block text-[11px] font-medium text-gray-500 mb-0.5">Exclude (no match if present)</label>
         <input
           type="text"
-          placeholder="如 quota exceeded"
+          placeholder="e.g. quota exceeded"
           value="${escapeHtml(notContainsStr)}"
           class="rule-not-contains w-full px-2.5 py-1.5 rounded-lg text-xs form-input-themed"
-          title="多个排除关键字可用 | 分隔"
+          title="Separate multiple excluded keywords with |"
         />
       </div>
       <div class="md:col-span-2">
-        <label class="block text-[11px] font-medium text-gray-500 mb-0.5">正则表达式 (可选)</label>
+        <label class="block text-[11px] font-medium text-gray-500 mb-0.5">Regular expression (optional)</label>
         <input
           type="text"
-          placeholder="如 ^[0-9]+$"
+          placeholder="e.g. ^[0-9]+$"
           value="${escapeHtml(regexStr)}"
           class="rule-regex w-full px-2.5 py-1.5 rounded-lg text-xs font-mono form-input-themed"
         />
@@ -3301,7 +3277,7 @@ function appendRuleRowElement(ruleKey, rule = {}) {
         <button
           type="button"
           class="text-red-500 hover:text-red-700 p-1.5 rounded-lg hover:bg-red-50 transition"
-          title="删除该规则"
+          title="Delete this rule"
           onclick="removeRuleRow(this, '${ruleKey}')"
         >
           <i class="fas fa-trash-alt text-sm"></i>
@@ -3314,14 +3290,14 @@ function appendRuleRowElement(ruleKey, rule = {}) {
 }
 
 /**
- * 界面交互：添加新规则行
+ * UI: add a new rule row
  */
 function addRuleRow(ruleKey) {
   appendRuleRowElement(ruleKey, {});
 }
 
 /**
- * 界面交互：删除规则行
+ * UI: delete a rule row
  */
 function removeRuleRow(buttonElement, ruleKey) {
   const row = buttonElement.closest(".rule-row");
@@ -3332,20 +3308,20 @@ function removeRuleRow(buttonElement, ruleKey) {
   if (tableContainer && tableContainer.querySelectorAll(".rule-row").length === 0) {
     tableContainer.innerHTML = `
       <div class="no-rule-hint text-xs text-gray-400 italic py-2 px-3 border border-dashed border-gray-300 rounded-lg text-center">
-        暂无规则，点击右上角「+ 添加规则」创建
+        No rules yet. Click "+ Add rule" at the top right to create one
       </div>
     `;
   }
 }
 
 /**
- * 收集当前规则列表数据（统一支持从表格与JSON两种视图模式下安全抽取）
+ * Collect the current rules (works safely from both table and JSON views)
  */
 function collectErrorRules(ruleKey) {
   const jsonContainer = document.getElementById(`ruleJsonContainer_${ruleKey}`);
   const isJsonView = jsonContainer && !jsonContainer.classList.contains("hidden");
 
-  // 如果处于 JSON 视图模式，优先从 JSON textarea 解析
+  // In JSON view, parse the JSON textarea first
   if (isJsonView) {
     const jsonTextarea = document.getElementById(`ruleJson_${ruleKey}`);
     const rawJson = jsonTextarea ? jsonTextarea.value.trim() : "";
@@ -3362,7 +3338,7 @@ function collectErrorRules(ruleKey) {
     }
   }
 
-  // 默认从可视化表单行收集
+  // Otherwise collect from the visual form rows
   const tableContainer = document.getElementById(`ruleTable_${ruleKey}`);
   if (!tableContainer) return [];
 
@@ -3401,7 +3377,7 @@ function collectErrorRules(ruleKey) {
       ruleObj.regex = regexVal;
     }
 
-    // 只要有任意一个字段被填写，即保留为有效规则
+    // Keep the rule as valid if any field is filled in
     if (Object.keys(ruleObj).length > 0) {
       rules.push(ruleObj);
     }
@@ -3411,7 +3387,7 @@ function collectErrorRules(ruleKey) {
 }
 
 /**
- * 界面交互：切换可视化表格与 JSON 文本模式
+ * UI: toggle between visual table and JSON text
  */
 function toggleRuleView(ruleKey) {
   const tableContainer = document.getElementById(`ruleTable_${ruleKey}`);
@@ -3424,14 +3400,14 @@ function toggleRuleView(ruleKey) {
   const isCurrentlyTable = jsonContainer.classList.contains("hidden");
 
   if (isCurrentlyTable) {
-    // 切换到 JSON 视图：将当前表格内容转换为 JSON
+    // Switch to JSON view: convert the table contents to JSON
     const currentRules = collectErrorRules(ruleKey);
     jsonTextarea.value = JSON.stringify(currentRules, null, 2);
     tableContainer.classList.add("hidden");
     jsonContainer.classList.remove("hidden");
-    toggleBtn.innerHTML = '<i class="fas fa-table mr-1"></i>切回表单视图';
+    toggleBtn.innerHTML = '<i class="fas fa-table mr-1"></i>Back to form view';
   } else {
-    // 切回表单视图：解析 JSON 并重新渲染表格
+    // Back to form view: parse the JSON and re-render the table
     const rawJson = jsonTextarea.value.trim();
     if (rawJson) {
       try {
@@ -3439,11 +3415,11 @@ function toggleRuleView(ruleKey) {
         if (Array.isArray(parsed)) {
           renderErrorRules(ruleKey, parsed);
         } else {
-          showNotification("JSON 格式必须为数组格式 [ {...} ]", "warning");
+          showNotification("JSON must be an array [ {...} ]", "warning");
           return;
         }
       } catch (e) {
-        showNotification("JSON 语法有误: " + e.message, "error");
+        showNotification("Invalid JSON syntax: " + e.message, "error");
         return;
       }
     } else {
@@ -3452,12 +3428,12 @@ function toggleRuleView(ruleKey) {
 
     jsonContainer.classList.add("hidden");
     tableContainer.classList.remove("hidden");
-    toggleBtn.innerHTML = '<i class="fas fa-code mr-1"></i>切换 JSON 编辑';
+    toggleBtn.innerHTML = '<i class="fas fa-code mr-1"></i>Switch to JSON editing';
   }
 }
 
 /**
- * HTML 转义函数
+ * HTML escape function
  */
 function escapeHtml(string) {
   if (string === null || string === undefined) return "";

@@ -31,7 +31,7 @@ class SecurityService:
         return token
 
     async def verify_goog_api_key(self, x_goog_api_key: Optional[str] = Header(None)) -> str:
-        """验证Google API Key"""
+        """Verify the Google API key"""
         if not await check_client_token(x_goog_api_key):
             logger.error("Invalid or missing x-goog-api-key")
             raise HTTPException(status_code=401, detail="Invalid x-goog-api-key")
@@ -40,7 +40,7 @@ class SecurityService:
     async def verify_key_or_goog_api_key(
         self, key: Optional[str] = None, x_goog_api_key: Optional[str] = Header(None)
     ) -> str:
-        """验证URL中的key或请求头中的x-goog-api-key"""
+        """Verify the key in the URL or the x-goog-api-key request header"""
         for candidate in (x_goog_api_key, key):
             if await check_client_token(candidate):
                 return candidate

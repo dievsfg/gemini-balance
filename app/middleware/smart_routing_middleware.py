@@ -9,7 +9,7 @@ logger = get_main_logger()
 class SmartRoutingMiddleware(BaseHTTPMiddleware):
     def __init__(self, app):
         super().__init__(app)
-        # 简化的路由规则 - 直接根据检测结果路由
+        # Simplified routing rules - route directly based on the detection result
         pass
 
     async def dispatch(self, request: Request, call_next):
@@ -19,7 +19,7 @@ class SmartRoutingMiddleware(BaseHTTPMiddleware):
         original_path = str(request.url.path)
         method = request.method
         
-        # 尝试修复URL
+        # Try to fix the URL
         fixed_path, fix_info = self.fix_request_url(original_path, method, request)
 
         if fixed_path != original_path:
@@ -27,52 +27,52 @@ class SmartRoutingMiddleware(BaseHTTPMiddleware):
             if fix_info:
                 logger.debug(f"Fix details: {fix_info}")
 
-            # 重写请求路径
+            # Rewrite the request path
             request.scope["path"] = fixed_path
             request.scope["raw_path"] = fixed_path.encode()
         
         return await call_next(request)
 
     def fix_request_url(self, path: str, method: str, request: Request) -> tuple:
-        """简化的URL修复逻辑"""
+        """Simplified URL fixing logic"""
 
-        # 首先检查是否已经是正确的格式，如果是则不处理
+        # First check whether the format is already correct; if so, do nothing
         if self.is_already_correct_format(path):
             return path, None
 
-        # 1. 最高优先级：包含generateContent → Gemini格式
+        # 1. Highest priority: contains generateContent → Gemini format
         if "generatecontent" in path.lower() or "v1beta/models" in path.lower():
             return self.fix_gemini_by_operation(path, method, request)
 
-        # 2. 第二优先级：包含/openai/ → OpenAI格式
+        # 2. Second priority: contains /openai/ → OpenAI format
         if "/openai/" in path.lower():
             return self.fix_openai_by_operation(path, method)
 
-        # 3. 第三优先级：包含/v1/ → v1格式
+        # 3. Third priority: contains /v1/ → v1 format
         if "/v1/" in path.lower():
             return self.fix_v1_by_operation(path, method)
 
-        # 4. 第四优先级：包含/chat/completions → chat功能
+        # 4. Fourth priority: contains /chat/completions → chat feature
         if "/chat/completions" in path.lower():
             return "/v1/chat/completions", {"type": "v1_chat"}
 
-        # 5. 默认：原样传递
+        # 5. Default: pass through unchanged
         return path, None
 
     def is_already_correct_format(self, path: str) -> bool:
-        """检查是否已经是正确的API格式"""
-        # 检查是否已经是正确的端点格式
+        """Check whether the API format is already correct"""
+        # Check whether it is already a correct endpoint format
         correct_patterns = [
-            r"^/v1beta/models/[^/:]+:(generate|streamGenerate)Content$",  # Gemini原生
-            r"^/gemini/v1beta/models/[^/:]+:(generate|streamGenerate)Content$",  # Gemini带前缀
-            r"^/v1beta/models$",  # Gemini模型列表
-            r"^/gemini/v1beta/models$",  # Gemini带前缀的模型列表
-            r"^/v1/(chat/completions|models|embeddings|images/generations|audio/speech)$",  # v1格式
-            r"^/openai/v1/(chat/completions|models|embeddings|images/generations|audio/speech)$",  # OpenAI格式
-            r"^/hf/v1/(chat/completions|models|embeddings|images/generations|audio/speech)$",  # HF格式
-            r"^/vertex-express/v1beta/models/[^/:]+:(generate|streamGenerate)Content$",  # Vertex Express Gemini格式
-            r"^/vertex-express/v1beta/models$",  # Vertex Express模型列表
-            r"^/vertex-express/v1/(chat/completions|models|embeddings|images/generations)$",  # Vertex Express OpenAI格式
+            r"^/v1beta/models/[^/:]+:(generate|streamGenerate)Content$",  # Gemini native
+            r"^/gemini/v1beta/models/[^/:]+:(generate|streamGenerate)Content$",  # Gemini with prefix
+            r"^/v1beta/models$",  # Gemini model list
+            r"^/gemini/v1beta/models$",  # Gemini model list with prefix
+            r"^/v1/(chat/completions|models|embeddings|images/generations|audio/speech)$",  # v1 format
+            r"^/openai/v1/(chat/completions|models|embeddings|images/generations|audio/speech)$",  # OpenAI format
+            r"^/hf/v1/(chat/completions|models|embeddings|images/generations|audio/speech)$",  # HF format
+            r"^/vertex-express/v1beta/models/[^/:]+:(generate|streamGenerate)Content$",  # Vertex Express Gemini format
+            r"^/vertex-express/v1beta/models$",  # Vertex Express model list
+            r"^/vertex-express/v1/(chat/completions|models|embeddings|images/generations)$",  # Vertex Express OpenAI format
         ]
 
         for pattern in correct_patterns:
@@ -84,23 +84,23 @@ class SmartRoutingMiddleware(BaseHTTPMiddleware):
     def fix_gemini_by_operation(
         self, path: str, method: str, request: Request
     ) -> tuple:
-        """根据Gemini操作修复，考虑端点偏好"""
+        """Fix based on the Gemini operation, taking endpoint preference into account"""
         if method == "GET":
             return "/v1beta/models", {
                 "role": "gemini_models",
             }
 
-        # 提取模型名称
+        # Extract the model name
         try:
             model_name = self.extract_model_name(path, request)
         except ValueError:
-            # 无法提取模型名称，返回原路径不做处理
+            # Cannot extract the model name; return the original path unchanged
             return path, None
 
-        # 检测是否为流式请求
+        # Detect whether this is a streaming request
         is_stream = self.detect_stream_request(path, request)
 
-        # 检查是否有vertex-express偏好
+        # Check whether there is a vertex-express preference
         if "/vertex-express/" in path.lower():
             if is_stream:
                 target_url = (
@@ -122,7 +122,7 @@ class SmartRoutingMiddleware(BaseHTTPMiddleware):
                 "model": model_name,
             }
         else:
-            # 标准Gemini端点
+            # Standard Gemini endpoint
             if is_stream:
                 target_url = f"/v1beta/models/{model_name}:streamGenerateContent"
             else:
@@ -138,7 +138,7 @@ class SmartRoutingMiddleware(BaseHTTPMiddleware):
         return target_url, fix_info
 
     def fix_openai_by_operation(self, path: str, method: str) -> tuple:
-        """根据操作类型修复OpenAI格式"""
+        """Fix the OpenAI format according to the operation type"""
         if method == "POST":
             if "chat" in path.lower() or "completion" in path.lower():
                 return "/openai/v1/chat/completions", {"type": "openai_chat"}
@@ -155,7 +155,7 @@ class SmartRoutingMiddleware(BaseHTTPMiddleware):
         return path, None
 
     def fix_v1_by_operation(self, path: str, method: str) -> tuple:
-        """根据操作类型修复v1格式"""
+        """Fix the v1 format according to the operation type"""
         if method == "POST":
             if "chat" in path.lower() or "completion" in path.lower():
                 return "/v1/chat/completions", {"type": "v1_chat"}
@@ -172,20 +172,20 @@ class SmartRoutingMiddleware(BaseHTTPMiddleware):
         return path, None
 
     def detect_stream_request(self, path: str, request: Request) -> bool:
-        """检测是否为流式请求"""
-        # 1. 路径中包含stream关键词
+        """Detect whether this is a streaming request"""
+        # 1. The path contains the stream keyword
         if "stream" in path.lower():
             return True
 
-        # 2. 查询参数
+        # 2. Query parameters
         if request.query_params.get("stream") == "true":
             return True
 
         return False
 
     def extract_model_name(self, path: str, request: Request) -> str:
-        """从请求中提取模型名称，用于构建Gemini API URL"""
-        # 1. 从请求体中提取
+        """Extract the model name from the request, used to build the Gemini API URL"""
+        # 1. Extract from the request body
         try:
             if hasattr(request, "_body") and request._body:
                 import json
@@ -196,15 +196,15 @@ class SmartRoutingMiddleware(BaseHTTPMiddleware):
         except Exception:
             pass
 
-        # 2. 从查询参数中提取
+        # 2. Extract from the query parameters
         model_param = request.query_params.get("model")
         if model_param:
             return model_param
 
-        # 3. 从路径中提取（用于已包含模型名称的路径）
+        # 3. Extract from the path (for paths that already contain the model name)
         match = re.search(r"/models/([^/:]+)", path, re.IGNORECASE)
         if match:
             return match.group(1)
 
-        # 4. 如果无法提取模型名称，抛出异常
+        # 4. Raise an exception if the model name cannot be extracted
         raise ValueError("Unable to extract model name from request")

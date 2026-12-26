@@ -27,7 +27,7 @@ class KeyManager:
         self.vertex_key_failure_counts: Dict[str, int] = {
             key: 0 for key in vertex_api_keys
         }
-        # 按模型独立的失败计数和轮询序列
+        # Independent per-model failure counts and rotation sequences
         self.model_failure_count_lock = asyncio.Lock()
         self.vertex_model_failure_count_lock = asyncio.Lock()
         self.model_key_failure_counts: Dict[str, Dict[str, int]] = {}
@@ -43,14 +43,14 @@ class KeyManager:
         rule: Dict[str, Any], status_code: Optional[int], error_msg: str
     ) -> bool:
         """
-        匹配单条错误分类规则。
-        支持字段:
-          - status_code: 状态码 (数字、数字字符串，留空/0/"*" 表示匹配全部)
-          - contains: 包含关键字 (字符串或列表，只要出现即可匹配，支持空格和特殊字符)
-          - not_contains: 排除关键字 (字符串或列表，若包含则不匹配)
-          - regex: 正则表达式 (可选)
+        Match a single error classification rule.
+        Supported fields:
+          - status_code: status code (number or numeric string; empty/0/"*" matches all)
+          - contains: keywords to include (string or list; any occurrence matches; spaces and special characters supported)
+          - not_contains: keywords to exclude (string or list; if present, no match)
+          - regex: regular expression (optional)
         """
-        # 1. 匹配 status_code
+        # 1. Match status_code
         rule_code = rule.get("status_code")
         if rule_code not in (None, "", "*", 0):
             try:
@@ -61,7 +61,7 @@ class KeyManager:
 
         err_lower = (error_msg or "").lower()
 
-        # 2. 匹配 contains：列表中任意一个关键字匹配即满足
+        # 2. Match contains: any keyword in the list matching is enough
         contains = rule.get("contains")
         if contains:
             if isinstance(contains, str):
@@ -71,12 +71,12 @@ class KeyManager:
             else:
                 contains_list = [str(contains)]
 
-            # 过滤非空关键字，只要包含其中任意一个即可
+            # Filter out empty keywords; containing any one of them is enough
             non_empty_kws = [str(kw).lower() for kw in contains_list if kw]
             if non_empty_kws and not any(kw in err_lower for kw in non_empty_kws):
                 return False
 
-        # 3. 匹配 not_contains：列表中任意一个排除词出现即判定不匹配
+        # 3. Match not_contains: any excluded word in the list appearing means no match
         not_contains = rule.get("not_contains")
         if not_contains:
             if isinstance(not_contains, str):
@@ -90,7 +90,7 @@ class KeyManager:
                 if kw and str(kw).lower() in err_lower:
                     return False
 
-        # 4. 匹配 regex
+        # 4. Match regex
         pattern = rule.get("regex")
         if pattern:
             try:
@@ -106,31 +106,31 @@ class KeyManager:
         self, status_code: Optional[int] = None, error_msg: str = ""
     ) -> str:
         """
-        根据规则优先级裁决错误分类：
-        1. 白名单 (whitelist) -> 忽略，不累加任何失败计数
-        2. 模型级 (model) -> 仅累加当前模型失败计数
-        3. 全局级 (global) -> 累加全局失败计数
-        4. 未匹配时按 ERROR_RULES_FALLBACK_STRATEGY 兜底 (默认 global)
+        Decide the error classification according to rule priority:
+        1. Whitelist (whitelist) -> ignore, do not add to any failure count
+        2. Model level (model) -> only add to the current model's failure count
+        3. Global level (global) -> add to the global failure count
+        4. If unmatched, fall back to ERROR_RULES_FALLBACK_STRATEGY (default global)
         """
-        # 优先级 1: 白名单错误
+        # Priority 1: whitelisted errors
         whitelist_rules = getattr(settings, "ERROR_RULES_WHITELIST", []) or []
         for rule in whitelist_rules:
             if isinstance(rule, dict) and self.match_error_rule(rule, status_code, error_msg):
                 return "whitelist"
 
-        # 优先级 2: 模型级错误
+        # Priority 2: model-level errors
         model_rules = getattr(settings, "ERROR_RULES_MODEL_LEVEL", []) or []
         for rule in model_rules:
             if isinstance(rule, dict) and self.match_error_rule(rule, status_code, error_msg):
                 return "model"
 
-        # 优先级 3: 全局错误
+        # Priority 3: global errors
         global_rules = getattr(settings, "ERROR_RULES_GLOBAL_LEVEL", []) or []
         for rule in global_rules:
             if isinstance(rule, dict) and self.match_error_rule(rule, status_code, error_msg):
                 return "global"
 
-        # 兜底策略
+        # Fallback strategy
         fallback = getattr(settings, "ERROR_RULES_FALLBACK_STRATEGY", "global")
         if fallback in ("whitelist", "model", "global"):
             return fallback
@@ -139,14 +139,14 @@ class KeyManager:
     def _is_model_specific_error(
         self, status_code: int = None, error_msg: str = ""
     ) -> bool:
-        """保持向后兼容：判断是否被划归为模型级错误"""
+        """Backward compatibility: determine whether it is classified as a model-level error"""
         return self.classify_error(status_code, error_msg) == "model"
 
     async def get_paid_key(self) -> str:
         return self.paid_key
 
     async def get_next_key(self, model_name: str = None) -> str:
-        """获取下一个API key（支持按模型独立轮询）"""
+        """Get the next API key (supports independent per-model rotation)"""
         if not self.api_keys:
             return ""
         if not model_name:
@@ -159,7 +159,7 @@ class KeyManager:
             return next(self.model_key_cycles[model_name])
 
     async def get_next_vertex_key(self, model_name: str = None) -> str:
-        """获取下一个 Vertex Express API key（支持按模型独立轮询）"""
+        """Get the next Vertex Express API key (supports independent per-model rotation)"""
         if not self.vertex_api_keys:
             return ""
         if not model_name:
@@ -172,7 +172,7 @@ class KeyManager:
             return next(self.vertex_model_key_cycles[model_name])
 
     async def is_key_valid(self, key: str, model_name: str = None) -> bool:
-        """检查key是否有效（组合检查全局及模型粒度）"""
+        """Check whether the key is valid (combining global and per-model checks)"""
         async with self.failure_count_lock:
             if self.key_failure_counts.get(key, 0) >= self.MAX_FAILURES:
                 return False
@@ -185,7 +185,7 @@ class KeyManager:
         return True
 
     async def is_vertex_key_valid(self, key: str, model_name: str = None) -> bool:
-        """检查 Vertex key 是否有效（组合检查全局及模型粒度）"""
+        """Check whether the Vertex key is valid (combining global and per-model checks)"""
         async with self.vertex_failure_count_lock:
             if self.vertex_key_failure_counts.get(key, 0) >= self.MAX_FAILURES:
                 return False
@@ -198,7 +198,7 @@ class KeyManager:
         return True
 
     async def reset_failure_counts(self):
-        """重置所有key的失败计数（含模型粒度）"""
+        """Reset failure counts of all keys (including per-model)"""
         async with self.failure_count_lock:
             for key in self.key_failure_counts:
                 self.key_failure_counts[key] = 0
@@ -206,7 +206,7 @@ class KeyManager:
             self.model_key_failure_counts.clear()
 
     async def reset_vertex_failure_counts(self):
-        """重置所有 Vertex key 的失败计数（含模型粒度）"""
+        """Reset failure counts of all Vertex keys (including per-model)"""
         async with self.vertex_failure_count_lock:
             for key in self.vertex_key_failure_counts:
                 self.vertex_key_failure_counts[key] = 0
@@ -214,7 +214,7 @@ class KeyManager:
             self.vertex_model_key_failure_counts.clear()
 
     async def reset_key_failure_count(self, key: str) -> bool:
-        """重置指定key的全局及所有模型失败计数"""
+        """Reset the global and all model failure counts of the specified key"""
         reset_performed = False
         async with self.failure_count_lock:
             if key in self.key_failure_counts:
@@ -236,7 +236,7 @@ class KeyManager:
         return False
 
     async def reset_model_key_failure_count(self, key: str, model_name: str) -> bool:
-        """重置指定key在特定模型上的失败计数"""
+        """Reset the failure count of the specified key on a specific model"""
         async with self.model_failure_count_lock:
             if model_name in self.model_key_failure_counts and key in self.model_key_failure_counts[model_name]:
                 self.model_key_failure_counts[model_name][key] = 0
@@ -245,7 +245,7 @@ class KeyManager:
         return False
 
     async def reset_vertex_key_failure_count(self, key: str) -> bool:
-        """重置指定 Vertex key 的失败计数"""
+        """Reset the failure count of the specified Vertex key"""
         reset_performed = False
         async with self.vertex_failure_count_lock:
             if key in self.vertex_key_failure_counts:
@@ -267,7 +267,7 @@ class KeyManager:
         return False
 
     async def get_next_working_key(self, model_name: str = None) -> str:
-        """获取下一可用的API key（支持按模型筛选）"""
+        """Get the next available API key (supports filtering by model)"""
         if not self.api_keys:
             raise NoValidKeyError("API key list is empty.")
 
@@ -288,7 +288,7 @@ class KeyManager:
                 )
 
     async def get_next_working_vertex_key(self, model_name: str = None) -> str:
-        """获取下一可用的 Vertex Express API key（支持按模型筛选）"""
+        """Get the next available Vertex Express API key (supports filtering by model)"""
         if not self.vertex_api_keys:
             raise NoValidKeyError("Vertex Express API key list is empty.")
 
@@ -316,7 +316,7 @@ class KeyManager:
         status_code: int = None,
         error_msg: str = "",
     ) -> str:
-        """处理API调用失败，支持白名单豁免、模型级隔离与全局失效多级判定"""
+        """Handle API call failure, with multi-level handling: whitelist exemption, model-level isolation and global invalidation"""
         error_type = self.classify_error(status_code, error_msg)
 
         if error_type == "whitelist":
@@ -359,7 +359,7 @@ class KeyManager:
         status_code: int = None,
         error_msg: str = "",
     ) -> str:
-        """处理 Vertex Express API 调用失败，支持白名单豁免、模型级隔离与全局失效多级判定"""
+        """Handle Vertex Express API call failure, with multi-level handling: whitelist exemption, model-level isolation and global invalidation"""
         error_type = self.classify_error(status_code, error_msg)
 
         if error_type == "whitelist":
@@ -395,15 +395,15 @@ class KeyManager:
             return ""
 
     def get_fail_count(self, key: str) -> int:
-        """获取指定密钥的失败次数"""
+        """Get the failure count of the specified key"""
         return self.key_failure_counts.get(key, 0)
 
     def get_vertex_fail_count(self, key: str) -> int:
-        """获取指定 Vertex 密钥的失败次数"""
+        """Get the failure count of the specified Vertex key"""
         return self.vertex_key_failure_counts.get(key, 0)
 
     async def get_all_keys_with_fail_count(self) -> dict:
-        """获取所有API key及其失败次数"""
+        """Get all API keys and their failure counts"""
         all_keys = {}
         async with self.failure_count_lock:
             for key in self.api_keys:
@@ -415,7 +415,7 @@ class KeyManager:
         return {"valid_keys": valid_keys, "invalid_keys": invalid_keys, "all_keys": all_keys}
 
     async def get_keys_by_status(self) -> dict:
-        """获取分类后的API key列表，包括失败次数"""
+        """Get the categorized list of API keys, including failure counts"""
         valid_keys = {}
         invalid_keys = {}
 
@@ -430,7 +430,7 @@ class KeyManager:
         return {"valid_keys": valid_keys, "invalid_keys": invalid_keys}
 
     async def get_vertex_keys_by_status(self) -> dict:
-        """获取分类后的 Vertex Express API key 列表，包括失败次数"""
+        """Get the categorized list of Vertex Express API keys, including failure counts"""
         valid_keys = {}
         invalid_keys = {}
 
@@ -444,7 +444,7 @@ class KeyManager:
         return {"valid_keys": valid_keys, "invalid_keys": invalid_keys}
 
     async def get_first_valid_key(self) -> str:
-        """获取第一个有效的API key"""
+        """Get the first valid API key"""
         async with self.failure_count_lock:
             for key in self.key_failure_counts:
                 if self.key_failure_counts[key] < self.MAX_FAILURES:
@@ -457,7 +457,7 @@ class KeyManager:
         return self.api_keys[0]
 
     async def get_random_valid_key(self) -> str:
-        """获取随机的有效API key"""
+        """Get a random valid API key"""
         valid_keys = []
         async with self.failure_count_lock:
             for key in self.key_failure_counts:
@@ -467,7 +467,7 @@ class KeyManager:
         if valid_keys:
             return random.choice(valid_keys)
         
-        # 如果没有有效的key，返回第一个key作为fallback
+        # If there is no valid key, return the first key as a fallback
         if self.api_keys:
             logger.warning("No valid keys available, returning first key as fallback.")
             return self.api_keys[0]
@@ -492,11 +492,11 @@ async def get_key_manager_instance(
     api_keys: list = None, vertex_api_keys: list = None
 ) -> KeyManager:
     """
-    获取 KeyManager 单例实例。
+    Get the KeyManager singleton instance.
 
-    如果尚未创建实例，将使用提供的 api_keys,vertex_api_keys 初始化 KeyManager。
-    如果已创建实例，则忽略 api_keys 参数，返回现有单例。
-    如果在重置后调用，会尝试恢复之前的状态（失败计数、循环位置）。
+    If no instance exists yet, initialize KeyManager with the provided api_keys,vertex_api_keys.
+    If an instance already exists, ignore the api_keys arguments and return the existing singleton.
+    If called after a reset, try to restore the previous state (failure counts, cycle position).
     """
     global _singleton_instance, _preserved_failure_counts, _preserved_vertex_failure_counts, _preserved_model_failure_counts, _preserved_vertex_model_failure_counts, _preserved_old_api_keys_for_reset, _preserved_vertex_old_api_keys_for_reset, _preserved_next_key_in_cycle, _preserved_vertex_next_key_in_cycle
 
@@ -525,7 +525,7 @@ async def get_key_manager_instance(
                 f"KeyManager instance created/re-created with {len(api_keys)} API keys and {len(vertex_api_keys)} Vertex Express API keys."
             )
 
-            # 1. 恢复失败计数
+            # 1. Restore failure counts
             if _preserved_failure_counts:
                 current_failure_counts = {
                     key: 0 for key in _singleton_instance.api_keys
@@ -560,7 +560,7 @@ async def get_key_manager_instance(
                 logger.info("Inherited Vertex model-scoped failure counts.")
             _preserved_vertex_model_failure_counts = None
 
-            # 2. 调整 key_cycle 的起始点
+            # 2. Adjust the starting point of key_cycle
             start_key_for_new_cycle = None
             if (
                 _preserved_old_api_keys_for_reset
@@ -626,11 +626,11 @@ async def get_key_manager_instance(
                         "New key cycle not applicable as the new API key list is empty."
                     )
 
-            # 清理所有保存的状态
+            # Clear all saved state
             _preserved_old_api_keys_for_reset = None
             _preserved_next_key_in_cycle = None
 
-            # 3. 调整 vertex_key_cycle 的起始点
+            # 3. Adjust the starting point of vertex_key_cycle
             start_key_for_new_vertex_cycle = None
             if (
                 _preserved_vertex_old_api_keys_for_reset
@@ -696,7 +696,7 @@ async def get_key_manager_instance(
                         "New Vertex key cycle not applicable as the new Vertex Express API key list is empty."
                     )
 
-            # 清理所有保存的状态
+            # Clear all saved state
             _preserved_vertex_old_api_keys_for_reset = None
             _preserved_vertex_next_key_in_cycle = None
 
@@ -705,14 +705,14 @@ async def get_key_manager_instance(
 
 async def reset_key_manager_instance():
     """
-    重置 KeyManager 单例实例。
-    将保存当前实例的状态（失败计数、旧 API keys、下一个 key 提示）
-    以供下一次 get_key_manager_instance 调用时恢复。
+    Reset the KeyManager singleton instance.
+    Saves the current instance's state (failure counts, old API keys, next key hint)
+    to be restored on the next get_key_manager_instance call.
     """
     global _singleton_instance, _preserved_failure_counts, _preserved_vertex_failure_counts, _preserved_model_failure_counts, _preserved_vertex_model_failure_counts, _preserved_old_api_keys_for_reset, _preserved_vertex_old_api_keys_for_reset, _preserved_next_key_in_cycle, _preserved_vertex_next_key_in_cycle
     async with _singleton_lock:
         if _singleton_instance:
-            # 1. 保存失败计数
+            # 1. Save failure counts
             _preserved_failure_counts = _singleton_instance.key_failure_counts.copy()
             _preserved_vertex_failure_counts = (
                 _singleton_instance.vertex_key_failure_counts.copy()
@@ -724,13 +724,13 @@ async def reset_key_manager_instance():
                 _singleton_instance.vertex_model_key_failure_counts.copy()
             )
 
-            # 2. 保存旧的 API keys 列表
+            # 2. Save the old API key list
             _preserved_old_api_keys_for_reset = _singleton_instance.api_keys.copy()
             _preserved_vertex_old_api_keys_for_reset = (
                 _singleton_instance.vertex_api_keys.copy()
             )
 
-            # 3. 保存 key_cycle 的下一个 key 提示
+            # 3. Save the next key hint of key_cycle
             try:
                 if _singleton_instance.api_keys:
                     _preserved_next_key_in_cycle = (
@@ -747,7 +747,7 @@ async def reset_key_manager_instance():
                 logger.error(f"Error preserving next key hint during reset: {e}")
                 _preserved_next_key_in_cycle = None
 
-            # 4. 保存 vertex_key_cycle 的下一个 key 提示
+            # 4. Save the next key hint of vertex_key_cycle
             try:
                 if _singleton_instance.vertex_api_keys:
                     _preserved_vertex_next_key_in_cycle = (

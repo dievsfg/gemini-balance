@@ -10,7 +10,7 @@ trusted = sys.argv[3] if len(sys.argv) > 3 else "172.18.0.0/16"
 env_path = pathlib.Path(__file__).resolve().parent.parent / "stack" / ".env"
 if env_path.exists():
     sys.exit("stack/.env already exists; not overwriting")
-password, proxy_password = secrets.token_urlsafe(18), secrets.token_urlsafe(18)
+password = secrets.token_urlsafe(18)
 salt = secrets.token_bytes(16)
 digest = hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1)
 env = {
@@ -24,5 +24,5 @@ os.umask(0o077)
 secrets_dir.mkdir(exist_ok=True)
 env_path.write_text("".join(f"{k}={v}\n" for k, v in env.items()))
 (secrets_dir / "admin.txt").write_text(
-    f"{origin}\nnginx user: maruf\nnginx password: {proxy_password}\napp password: {password}\n"
+    f"{origin}\napp password: {password}\n"
     f"MASTER_KEY backup: {env['MASTER_KEY']}\n")

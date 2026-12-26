@@ -1,5 +1,5 @@
 """
-中间件配置模块，负责设置和配置应用程序的中间件
+Middleware configuration module, responsible for setting up and configuring the application's middleware
 """
 
 import os
@@ -43,7 +43,7 @@ def same_origin(request: Request) -> bool:
 
 
 class AuthMiddleware(BaseHTTPMiddleware):
-    """认证中间件：默认拒绝"""
+    """Authentication middleware: deny by default"""
 
     async def dispatch(self, request: Request, call_next):
         path, method = request.url.path, request.method
@@ -74,7 +74,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
 
 def setup_middlewares(app: FastAPI) -> None:
     """
-    设置应用程序的中间件（后添加的在外层）。No CORS: browsers on other origins get nothing.
+    Set up the application's middleware (those added later are outermost). No CORS: browsers on other origins get nothing.
     """
     app.add_middleware(KeyMaskMiddleware)
     app.add_middleware(SmartRoutingMiddleware)

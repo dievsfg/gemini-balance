@@ -26,8 +26,8 @@ router = APIRouter(
 stats_service = StatsService()
 
 @router.get("/key-usage-details/{key}",
-            summary="获取指定密钥最近24小时的模型调用次数",
-            description="根据提供的 API 密钥，返回过去24小时内每个模型被调用的次数统计。")
+            summary="Get model call counts of the specified key over the last 24 hours",
+            description="Given an API key, return the number of calls per model over the past 24 hours.")
 async def get_key_usage_details(key: str):
     """
     Retrieves the model usage count for a specific API key within the last 24 hours.
@@ -51,5 +51,5 @@ async def get_key_usage_details(key: str):
         logger.error(f"Error fetching key usage details for key {redact_key_for_logging(key)}: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"获取密钥使用详情时出错: {e}"
+            detail=f"Error getting key usage details: {e}"
         )

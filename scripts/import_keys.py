@@ -4,7 +4,7 @@
 usage: import_keys.py SECRETS_DIR   (reads keys.txt and admin.txt)
 Prints counts only.
 """
-import base64, http.cookiejar, json, pathlib, re, sys, urllib.parse, urllib.request
+import http.cookiejar, json, pathlib, re, sys, urllib.parse, urllib.request
 
 d = pathlib.Path(sys.argv[1]).expanduser()
 info = (d / "admin.txt").read_text().splitlines()
@@ -15,8 +15,7 @@ if not keys:
     sys.exit("no Gemini keys found in keys.txt")
 jar = http.cookiejar.CookieJar()
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
-basic = "Basic " + base64.b64encode(f"{field('nginx user')}:{field('nginx password')}".encode()).decode()
-opener.addheaders = [("Authorization", basic), ("User-Agent", "gb-import")]
+opener.addheaders = [("User-Agent", "gb-import")]
 opener.open(origin + "/auth", urllib.parse.urlencode({"password": field("app password")}).encode())
 config = json.load(opener.open(origin + "/api/config"))
 before = len(config["API_KEYS"])

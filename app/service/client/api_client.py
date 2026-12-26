@@ -18,7 +18,7 @@ logger = get_api_client_logger()
 
 
 def select_proxy(api_key: str) -> Optional[str]:
-    """根据代理总开关、单代理禁用列表和固定策略选择当前请求使用的代理"""
+    """Select the proxy for this request based on the master switch, the disabled proxy list and the sticky strategy"""
     if not getattr(settings, "PROXIES_ENABLED", True):
         return None
 
@@ -45,7 +45,7 @@ def select_proxy(api_key: str) -> Optional[str]:
 
 
 class ApiClient(ABC):
-    """API客户端基类"""
+    """Base class for API clients"""
 
     @abstractmethod
     async def generate_content(
@@ -61,7 +61,7 @@ class ApiClient(ABC):
 
 
 class GeminiApiClient(ApiClient):
-    """Gemini API客户端"""
+    """Gemini API client"""
 
     def __init__(self, base_url: str, timeout: int = DEFAULT_TIMEOUT):
         self.base_url = base_url
@@ -86,7 +86,7 @@ class GeminiApiClient(ApiClient):
         return headers
 
     async def get_models(self, api_key: str) -> Optional[Dict[str, Any]]:
-        """获取可用的 Gemini 模型列表"""
+        """Get the list of available Gemini models"""
         timeout = httpx.Timeout(timeout=5)
 
         proxy_to_use = select_proxy(api_key)
@@ -102,11 +102,11 @@ class GeminiApiClient(ApiClient):
                 response.raise_for_status()
                 return response.json()
             except httpx.HTTPStatusError as e:
-                logger.error(f"获取模型列表失败: {e.response.status_code}")
+                logger.error(f"Failed to get model list: {e.response.status_code}")
                 logger.error(e.response.text)
                 return None
             except httpx.RequestError as e:
-                logger.error(f"请求模型列表失败: {e}")
+                logger.error(f"Model list request failed: {e}")
                 return None
 
     async def generate_content(
@@ -136,7 +136,7 @@ class GeminiApiClient(ApiClient):
                 raise Exception(response.status_code, error_content)
             response_data = response.json()
 
-            # 检查响应结构的基本信息
+            # Check basic information about the response structure
             if not response_data.get("candidates"):
                 logger.warning("No candidates found in API response")
 
@@ -175,7 +175,7 @@ class GeminiApiClient(ApiClient):
         api_key: str,
         timeout: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """向上游发起流式请求，并在流式响应完全结束或超时后聚合为一个完整的 response 字典。"""
+        """Make a streaming request upstream and aggregate it into one complete response dict after the stream ends or times out."""
         if timeout is None:
             timeout = getattr(settings, "FAKE_STREAM_STREAMING_TIMEOUT_SECONDS", 120)
         timeout = max(1, timeout)
@@ -292,7 +292,7 @@ class GeminiApiClient(ApiClient):
     async def embed_content(
         self, payload: Dict[str, Any], model: str, api_key: str
     ) -> Dict[str, Any]:
-        """单一嵌入内容生成"""
+        """Single embedding generation"""
         timeout = httpx.Timeout(self.timeout, read=self.timeout)
         model = self._get_real_model(model)
 
@@ -316,7 +316,7 @@ class GeminiApiClient(ApiClient):
     async def batch_embed_contents(
         self, payload: Dict[str, Any], model: str, api_key: str
     ) -> Dict[str, Any]:
-        """批量嵌入内容生成"""
+        """Batch embedding generation"""
         timeout = httpx.Timeout(self.timeout, read=self.timeout)
         model = self._get_real_model(model)
 
@@ -339,7 +339,7 @@ class GeminiApiClient(ApiClient):
 
 
 class OpenaiApiClient(ApiClient):
-    """OpenAI API客户端"""
+    """OpenAI API client"""
 
     def __init__(self, base_url: str, timeout: int = DEFAULT_TIMEOUT):
         self.base_url = base_url

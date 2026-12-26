@@ -27,7 +27,7 @@ logger = get_openai_logger()
 
 
 def _has_media_parts(messages: List[Dict[str, Any]]) -> bool:
-    """判断消息是否包含多媒体部分"""
+    """Determine whether a message contains multimedia parts"""
     for message in messages:
         if "parts" in message:
             for part in message["parts"]:
@@ -37,11 +37,11 @@ def _has_media_parts(messages: List[Dict[str, Any]]) -> bool:
 
 
 def _clean_json_schema_properties(obj: Any) -> Any:
-    """清理JSON Schema中Gemini API不支持的字段"""
+    """Remove JSON Schema fields not supported by the Gemini API"""
     if not isinstance(obj, dict):
         return obj
 
-    # Gemini API不支持的JSON Schema字段
+    # JSON Schema fields not supported by the Gemini API
     unsupported_fields = {
         "exclusiveMaximum",
         "exclusiveMinimum",
@@ -82,7 +82,7 @@ def _clean_json_schema_properties(obj: Any) -> Any:
 def _build_tools(
     request: ChatRequest, messages: List[Dict[str, Any]]
 ) -> List[Dict[str, Any]]:
-    """构建工具"""
+    """Build tools"""
     tool = dict()
     model = request.model
 
@@ -108,7 +108,7 @@ def _build_tools(
     if real_model in settings.URL_CONTEXT_MODELS and settings.URL_CONTEXT_ENABLED:
         tool["urlContext"] = {}
 
-    # 将 request 中的 tools 合并到 tools 中
+    # Merge the request's tools into tools
     if request.tools:
         function_declarations = []
         for item in request.tools:
@@ -123,26 +123,26 @@ def _build_tools(
                 ):
                     function.pop("parameters", None)
 
-                # 清理函数中的不支持字段
+                # Remove unsupported fields from functions
                 function = _clean_json_schema_properties(function)
                 function_declarations.append(function)
 
         if function_declarations:
-            # 按照 function 的 name 去重
+            # Deduplicate by function name
             names, functions = set(), []
             for fc in function_declarations:
                 if fc.get("name") not in names:
                     if fc.get("name") == "googleSearch":
-                        # cherry开启内置搜索时，添加googleSearch工具
+                        # Add the googleSearch tool when Cherry's built-in search is enabled
                         tool["googleSearch"] = {}
                     else:
-                        # 其他函数，添加到functionDeclarations中
+                        # Add other functions to functionDeclarations
                         names.add(fc.get("name"))
                         functions.append(fc)
 
             tool["functionDeclarations"] = functions
 
-    # 解决 "Tool use with function calling is unsupported" 问题
+    # Fixes the "Tool use with function calling is unsupported" problem
     if tool.get("functionDeclarations"):
         tool.pop("googleSearch", None)
         tool.pop("codeExecution", None)
@@ -164,7 +164,7 @@ def _get_real_model(model: str) -> str:
 
 
 def _get_safety_settings(model: str) -> List[Dict[str, str]]:
-    """获取安全设置"""
+    """Get safety settings"""
     # if (
     #     "2.0" in model
     #     and "gemini-2.0-flash-thinking-exp" not in model
@@ -178,16 +178,16 @@ def _get_safety_settings(model: str) -> List[Dict[str, str]]:
 def _validate_and_set_max_tokens(
     payload: Dict[str, Any], max_tokens: Optional[int], logger_instance
 ) -> None:
-    """验证并设置 max_tokens 参数"""
+    """Validate and set the max_tokens parameter"""
     if max_tokens is None:
         return
 
-    # 参数验证和处理
+    # Parameter validation and handling
     if max_tokens <= 0:
         logger_instance.warning(
             f"Invalid max_tokens value: {max_tokens}, will not set maxOutputTokens"
         )
-        # 不设置 maxOutputTokens，让 Gemini API 使用默认值
+        # Do not set maxOutputTokens; let the Gemini API use its default
     else:
         payload["generationConfig"]["maxOutputTokens"] = max_tokens
 
@@ -197,7 +197,7 @@ def _build_payload(
     messages: List[Dict[str, Any]],
     instruction: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    """构建请求payload"""
+    """Build the request payload"""
     payload = {
         "contents": messages,
         "generationConfig": {
@@ -210,10 +210,10 @@ def _build_payload(
         "safetySettings": _get_safety_settings(request.model),
     }
 
-    # 处理 max_tokens 参数
+    # Handle the max_tokens parameter
     _validate_and_set_max_tokens(payload, request.max_tokens, logger)
 
-    # 处理 n 参数
+    # Handle the n parameter
     if request.n is not None and request.n > 0:
         payload["generationConfig"]["candidateCount"] = request.n
 
@@ -237,7 +237,7 @@ def _build_payload(
                 "thinkingBudget": settings.THINKING_BUDGET_MAP.get(request.model, 1000)
             }
 
-    # 防御性校验：若 thinkingConfig 中包含非法或者为 0 的 thinkingBudget，直接剔除 thinkingConfig 字段
+    # Defensive check: if thinkingConfig has an invalid or 0 thinkingBudget, drop the thinkingConfig field
     tc = payload["generationConfig"].get("thinkingConfig")
     if isinstance(tc, dict) and tc.get("thinkingBudget") == 0:
         payload["generationConfig"].pop("thinkingConfig", None)
@@ -256,7 +256,7 @@ def _build_payload(
 
 
 class OpenAIChatService:
-    """聊天服务"""
+    """Chat service"""
 
     def __init__(self, base_url: str, key_manager: KeyManager = None):
         self.message_converter = OpenAIMessageConverter()
@@ -266,7 +266,7 @@ class OpenAIChatService:
         self.image_create_service = ImageCreateService()
 
     def _extract_text_from_openai_chunk(self, chunk: Dict[str, Any]) -> str:
-        """从OpenAI响应块中提取文本内容"""
+        """Extract text content from an OpenAI response chunk"""
         if not chunk.get("choices"):
             return ""
 
@@ -278,7 +278,7 @@ class OpenAIChatService:
     def _create_char_openai_chunk(
         self, original_chunk: Dict[str, Any], text: str
     ) -> Dict[str, Any]:
-        """创建包含指定文本的OpenAI响应块"""
+        """Create an OpenAI response chunk containing the given text"""
         chunk_copy = json.loads(json.dumps(original_chunk))
         if chunk_copy.get("choices") and "delta" in chunk_copy["choices"][0]:
             chunk_copy["choices"][0]["delta"]["content"] = text
@@ -289,7 +289,7 @@ class OpenAIChatService:
         request: ChatRequest,
         api_key: str,
     ) -> Union[Dict[str, Any], AsyncGenerator[str, None]]:
-        """创建聊天完成"""
+        """Create a chat completion"""
         messages, instruction = self.message_converter.convert(
             request.messages, request.model
         )
@@ -303,7 +303,7 @@ class OpenAIChatService:
     async def _handle_normal_completion(
         self, model: str, payload: Dict[str, Any], api_key: str
     ) -> Dict[str, Any]:
-        """处理普通聊天完成"""
+        """Handle a normal chat completion"""
         start_time = time.perf_counter()
         request_datetime = datetime.datetime.now()
         is_success = False
@@ -317,7 +317,7 @@ class OpenAIChatService:
             is_success = True
             status_code = 200
 
-            # 尝试处理响应，捕获可能的响应处理异常
+            # Try to process the response, catching possible response handling exceptions
             try:
                 result = self.response_handler.handle_response(
                     response,
@@ -333,7 +333,7 @@ class OpenAIChatService:
                     f"Response processing failed for model {model}: {str(response_error)}"
                 )
 
-                # 记录详细的错误信息
+                # Log detailed error information
                 if "parts" in str(response_error):
                     logger.error("Response structure issue - missing or invalid parts")
                     if response.get("candidates"):
@@ -341,7 +341,7 @@ class OpenAIChatService:
                         content = candidate.get("content", {})
                         logger.error(f"Content structure: {content}")
 
-                # 重新抛出异常
+                # Re-raise the exception
                 raise response_error
 
         except Exception as e:
@@ -350,14 +350,14 @@ class OpenAIChatService:
             error_log_msg = e.args[1] if len(e.args) > 1 else str(e)
             logger.error(f"API call failed for model {model}: {error_log_msg}")
 
-            # 特别记录 max_tokens 相关的错误
+            # Specifically log max_tokens-related errors
             gen_config = payload.get("generationConfig", {})
             if "maxOutputTokens" in gen_config:
                 logger.error(
                     f"Request had maxOutputTokens: {gen_config['maxOutputTokens']}"
                 )
 
-            # 如果是响应处理错误，记录更多信息
+            # If it is a response handling error, log more information
             if "parts" in error_log_msg:
                 logger.error("This is likely a response processing error")
 
@@ -390,7 +390,7 @@ class OpenAIChatService:
     async def _fake_stream_logic_impl(
         self, model: str, payload: Dict[str, Any], api_key: str
     ) -> AsyncGenerator[str, None]:
-        """处理伪流式 (fake stream) 的核心逻辑"""
+        """Core logic for handling fake streaming (fake stream)"""
         if settings.FAKE_STREAM_UPSTREAM_STREAMING:
             logger.info(
                 f"Fake streaming enabled for model: {model} with upstream streaming. Calling stream endpoint."
@@ -423,7 +423,7 @@ class OpenAIChatService:
                     waited += 1
 
                 if not api_response_task.done():
-                    # 超过最大等待时间，发送首个心跳包并进入心跳循环
+                    # Maximum wait time exceeded; send the first heartbeat and enter the heartbeat loop
                     empty_chunk = self.response_handler.handle_response(
                         {},
                         model,
@@ -537,7 +537,7 @@ class OpenAIChatService:
             logger.error(
                 f"Fake stream abnormal response for model {model} (has_yielded_heartbeat={has_yielded_heartbeat}): {error_msg}"
             )
-            # 抛出异常由外层重试循环接管，支持换 key 重试
+            # Raise so the outer retry loop takes over, allowing retry with another key
             raise Exception(error_code, error_msg)
 
         openai_response = self.response_handler.handle_response(
@@ -566,7 +566,7 @@ class OpenAIChatService:
     async def _real_stream_logic_impl(
         self, model: str, payload: Dict[str, Any], api_key: str
     ) -> AsyncGenerator[str, None]:
-        """处理真实流式 (real stream) 的核心逻辑"""
+        """Core logic for handling real streaming (real stream)"""
         tool_call_flag = False
         usage_metadata = None
         async for line in self.api_client.stream_generate_content(
@@ -621,7 +621,7 @@ class OpenAIChatService:
     async def _handle_stream_completion(
         self, model: str, payload: Dict[str, Any], api_key: str
     ) -> AsyncGenerator[str, None]:
-        """处理流式聊天完成，添加重试逻辑和假流式支持"""
+        """Handle streaming chat completion, with retry logic and fake streaming support"""
         retries = 0
         max_retries = settings.MAX_RETRIES
         is_success = False
@@ -849,10 +849,10 @@ class OpenAIChatService:
                     image_data, model, stream=True, finish_reason=None
                 )
                 if openai_chunk:
-                    # 提取文本内容
+                    # Extract text content
                     text = self._extract_text_from_openai_chunk(openai_chunk)
                     if text:
-                        # 使用流式输出优化器处理文本输出
+                        # Use the stream output optimizer for text output
                         async for (
                             optimized_chunk
                         ) in openai_optimizer.optimize_stream_output(
@@ -862,7 +862,7 @@ class OpenAIChatService:
                         ):
                             yield optimized_chunk
                     else:
-                        # 如果没有文本内容（如图片URL等），整块输出
+                        # If there is no text content (e.g. image URLs), output the whole chunk
                         yield f"data: {json.dumps(openai_chunk)}\n\n"
             yield f"data: {json.dumps(self.response_handler.handle_response({}, model, stream=True, finish_reason='stop'))}\n\n"
             logger.info(

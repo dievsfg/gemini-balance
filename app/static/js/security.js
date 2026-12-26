@@ -55,6 +55,5 @@ $("reveal").onsubmit = async (e) => {
   $("password").value = "";
   load();
 };
-$("logout").onclick = async () => { await api("POST", "/api/security/logout"); location.href = "/"; };
 $("logout-all").onclick = async () => { await api("POST", "/api/security/logout-all"); location.href = "/"; };
 load();
