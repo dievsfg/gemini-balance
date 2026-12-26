@@ -1,0 +1,32 @@
+services:
+  gemini-balance:
+    build:
+      context: ..
+      target: run
+    image: gemini-balance:hardened
+    container_name: gemini-balance
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:8090:8000"
+    volumes:
+      - ./data:/app/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 200
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 15s
+    networks: [proxy_net]
+
+networks:
+  proxy_net:
+    external: true
