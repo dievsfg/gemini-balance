@@ -55,12 +55,12 @@ async def get_next_working_key_wrapper(
 
 
 async def get_openai_chat_service(key_manager: KeyManager = Depends(get_key_manager)):
-    """获取OpenAI聊天服务实例"""
+    """Get the OpenAI chat service instance"""
     return OpenAIChatService(settings.BASE_URL, key_manager)
 
 
 async def get_tts_service():
-    """获取TTS服务实例"""
+    """Get the TTS service instance"""
     return tts_service
 
 
@@ -70,12 +70,11 @@ async def list_models(
     allowed_token=Depends(security_service.verify_authorization),
     key_manager: KeyManager = Depends(get_key_manager),
 ):
-    """获取可用的 OpenAI 模型列表 (兼容 Gemini 和 OpenAI)。"""
+    """Get the list of available OpenAI models (Gemini and OpenAI compatible)."""
     operation_name = "list_models"
     async with handle_route_errors(logger, operation_name):
         logger.info("Handling models list request")
         api_key = await key_manager.get_random_valid_key()
-        logger.info(f"Using allowed token: {allowed_token}")
         logger.info(f"Using API key: {redact_key_for_logging(api_key)}")
         return await model_service.get_gemini_openai_models(api_key)
 
@@ -90,7 +89,7 @@ async def chat_completion(
     key_manager: KeyManager = Depends(get_key_manager),
     chat_service: OpenAIChatService = Depends(get_openai_chat_service),
 ):
-    """处理 OpenAI 聊天补全请求，支持流式响应和特定模型切换。"""
+    """Handle OpenAI chat completion requests, supporting streaming responses and specific model switching."""
     operation_name = "chat_completion"
     is_image_chat = request.model == f"{settings.CREATE_IMAGE_MODEL}-chat"
     current_api_key = api_key
@@ -100,7 +99,6 @@ async def chat_completion(
     async with handle_route_errors(logger, operation_name):
         logger.info(f"Handling chat completion request for model: {request.model}")
         logger.debug(f"Request: \n{request.model_dump_json(indent=2)}")
-        logger.info(f"Using allowed token: {allowed_token}")
         logger.info(f"Using API key: {redact_key_for_logging(current_api_key)}")
 
         if not await model_service.check_model_support(request.model):
@@ -120,19 +118,19 @@ async def chat_completion(
 
         if request.stream:
             try:
-                # 尝试获取第一条数据，判断是正常 SSE（data: 前缀）还是错误 JSON
+                # Try to get the first chunk to determine whether it is normal SSE (data: prefix) or error JSON
                 first_chunk = await raw_response.__anext__()
             except StopAsyncIteration:
-                # 如果流直接结束，退回标准 SSE 输出
+                # If the stream ends immediately, fall back to standard SSE output
                 return StreamingResponse(raw_response, media_type="text/event-stream")
             except Exception as e:
-                # 初始化流异常，直接返回 500 错误
+                # Stream initialization error; return a 500 error directly
                 return JSONResponse(
                     content={"error": {"code": e.args[0], "message": e.args[1]}},
                     status_code=e.args[0],
                 )
 
-            # 如果以 "data:" 开头，代表正常 SSE，将首块和后续块一起发送
+            # If it starts with "data:", it is normal SSE; send the first and subsequent chunks together
             if isinstance(first_chunk, str) and first_chunk.startswith("data:"):
 
                 async def combined():
@@ -151,11 +149,10 @@ async def generate_image(
     request: ImageGenerationRequest,
     allowed_token=Depends(security_service.verify_authorization),
 ):
-    """处理 OpenAI 图像生成请求。"""
+    """Handle OpenAI image generation requests."""
     operation_name = "generate_image"
     async with handle_route_errors(logger, operation_name):
         logger.info(f"Handling image generation request for prompt: {request.prompt}")
-        logger.info(f"Using allowed token: {allowed_token}")
         response = image_create_service.generate_images(request)
         return response
 
@@ -167,38 +164,16 @@ async def embedding(
     allowed_token=Depends(security_service.verify_authorization),
     key_manager: KeyManager = Depends(get_key_manager),
 ):
-    """处理 OpenAI 文本嵌入请求。"""
+    """Handle OpenAI text embedding requests."""
     operation_name = "embedding"
     async with handle_route_errors(logger, operation_name):
         logger.info(f"Handling embedding request for model: {request.model}")
         api_key = await key_manager.get_next_working_key()
-        logger.info(f"Using allowed token: {allowed_token}")
         logger.info(f"Using API key: {redact_key_for_logging(api_key)}")
         response = await embedding_service.create_embedding(
             input_text=request.input, model=request.model, api_key=api_key
         )
         return response
-
-
-@router.get("/v1/keys/list")
-@router.get("/hf/v1/keys/list")
-async def get_keys_list(
-    _=Depends(security_service.verify_auth_token),
-    key_manager: KeyManager = Depends(get_key_manager),
-):
-    """获取有效和无效的API key列表 (需要管理 Token 认证)。"""
-    operation_name = "get_keys_list"
-    async with handle_route_errors(logger, operation_name):
-        logger.info("Handling keys list request")
-        keys_status = await key_manager.get_keys_by_status()
-        return {
-            "status": "success",
-            "data": {
-                "valid_keys": keys_status["valid_keys"],
-                "invalid_keys": keys_status["invalid_keys"],
-            },
-            "total": len(keys_status["valid_keys"]) + len(keys_status["invalid_keys"]),
-        }
 
 
 @router.post("/v1/audio/speech")
@@ -209,12 +184,11 @@ async def text_to_speech(
     api_key: str = Depends(get_next_working_key_wrapper),
     tts_service: TTSService = Depends(get_tts_service),
 ):
-    """处理 OpenAI TTS 请求。"""
+    """Handle OpenAI TTS requests."""
     operation_name = "text_to_speech"
     async with handle_route_errors(logger, operation_name):
         logger.info(f"Handling TTS request for model: {request.model}")
         logger.debug(f"Request: \n{request.model_dump_json(indent=2)}")
-        logger.info(f"Using allowed token: {allowed_token}")
         logger.info(f"Using API key: {redact_key_for_logging(api_key)}")
         audio_data = await tts_service.create_tts(request, api_key)
         return Response(content=audio_data, media_type="audio/wav")

@@ -15,7 +15,7 @@ logger = get_stats_logger()
 
 
 def get_pacific_today_start() -> datetime.datetime:
-    """获取美西太平洋时间（America/Los_Angeles）今天 00:00:00 对应的本地无时区时间"""
+    """Get the local naive time corresponding to 00:00:00 today US Pacific time (America/Los_Angeles)"""
     pacific_tz = ZoneInfo("America/Los_Angeles")
     now_pacific = datetime.datetime.now(pacific_tz)
     start_pacific = now_pacific.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -26,7 +26,7 @@ class StatsService:
     """Service class for handling statistics related operations."""
 
     async def get_calls_in_last_seconds(self, seconds: int) -> dict[str, int]:
-        """获取过去 N 秒内的调用次数 (总数、成功、失败)"""
+        """Get call counts (total, success, failure) over the past N seconds"""
         try:
             cutoff_time = datetime.datetime.now() - datetime.timedelta(seconds=seconds)
             query = select(
@@ -70,15 +70,15 @@ class StatsService:
             return {"total": 0, "success": 0, "failure": 0}
 
     async def get_calls_in_last_minutes(self, minutes: int) -> dict[str, int]:
-        """获取过去 N 分钟内的调用次数 (总数、成功、失败)"""
+        """Get call counts (total, success, failure) over the past N minutes"""
         return await self.get_calls_in_last_seconds(minutes * 60)
 
     async def get_calls_in_last_hours(self, hours: int) -> dict[str, int]:
-        """获取过去 N 小时内的调用次数 (总数、成功、失败)"""
+        """Get call counts (total, success, failure) over the past N hours"""
         return await self.get_calls_in_last_seconds(hours * 3600)
 
     async def get_calls_in_current_month(self) -> dict[str, int]:
-        """获取当前自然月内的调用次数 (总数、成功、失败)"""
+        """Get call counts (total, success, failure) in the current calendar month"""
         try:
             now = datetime.datetime.now()
             start_of_month = now.replace(
@@ -125,7 +125,7 @@ class StatsService:
             return {"total": 0, "success": 0, "failure": 0}
 
     async def get_calls_today_pacific(self) -> dict[str, int]:
-        """获取美西太平洋时间本日内的调用次数 (总数、成功、失败)"""
+        """Get call counts (total, success, failure) for today in US Pacific time"""
         try:
             start_of_today = get_pacific_today_start()
             query = select(
@@ -169,7 +169,7 @@ class StatsService:
             return {"total": 0, "success": 0, "failure": 0}
 
     async def get_api_usage_stats(self) -> dict:
-        """获取所有需要的 API 使用统计数据 (总数、成功、失败)"""
+        """Get all required API usage statistics (total, success, failure)"""
         try:
             stats_1m = await self.get_calls_in_last_minutes(1)
             stats_1h = await self.get_calls_in_last_hours(1)
@@ -197,16 +197,16 @@ class StatsService:
 
     async def get_api_call_details(self, period: str) -> list[dict]:
         """
-        获取指定时间段内的 API 调用详情
+        Get API call details for the given time period
 
         Args:
-            period: 时间段标识 ('1m', '1h', '8h', '24h', 'today')
+            period: time period identifier ('1m', '1h', '8h', '24h', 'today')
 
         Returns:
-            包含调用详情的字典列表，每个字典包含 timestamp, key, model, status, status_code, latency_ms, error_log_id(可选)
+            A list of call detail dicts, each containing timestamp, key, model, status, status_code, latency_ms, error_log_id (optional)
 
         Raises:
-            ValueError: 如果 period 无效
+            ValueError: if period is invalid
         """
         now = datetime.datetime.now()
         if period == "1m":
@@ -220,10 +220,10 @@ class StatsService:
         elif period == "today":
             start_time = get_pacific_today_start()
         else:
-            raise ValueError(f"无效的时间段标识: {period}")
+            raise ValueError(f"Invalid time period identifier: {period}")
 
         try:
-            # 获取最近保留的成功日志 ID 集合
+            # Get the set of recently retained success log IDs
             success_records = await database.fetch_all(
                 select(SuccessLog.request_log_id).where(SuccessLog.request_log_id.isnot(None))
             )
@@ -275,7 +275,7 @@ class StatsService:
             raise
 
     async def get_key_call_details(self, key: str, period: str) -> list[dict]:
-        """获取指定密钥在指定时间段内的调用详情 (与 get_api_call_details 结构一致)"""
+        """Get call details of the specified key within the given time period (same structure as get_api_call_details)"""
         now = datetime.datetime.now()
         if period == "1m":
             start_time = now - datetime.timedelta(minutes=1)
@@ -286,7 +286,7 @@ class StatsService:
         elif period == "24h":
             start_time = now - datetime.timedelta(hours=24)
         else:
-            raise ValueError(f"无效的时间段标识: {period}")
+            raise ValueError(f"Invalid time period identifier: {period}")
 
         try:
             success_records = await database.fetch_all(
@@ -343,9 +343,9 @@ class StatsService:
     async def get_attention_keys_last_24h(
         self, include_keys: set[str], limit: int = 20, status_code: int = 429
     ) -> list[dict]:
-        """返回最近24小时内指定状态码(默认429)最多的Key列表，仅包含include_keys中的Key。
+        """Return the list of keys with the most of the given status code (default 429) in the last 24 hours, only keys in include_keys.
 
-        Returns: [{"key": str, "count": int, "status_code": int}, ...] 按次数降序
+        Returns: [{"key": str, "count": int, "status_code": int}, ...] in descending order of count
         """
         try:
             now = datetime.datetime.now()
@@ -381,14 +381,14 @@ class StatsService:
 
     async def get_key_usage_details_last_24h(self, key: str) -> Union[dict, None]:
         """
-        获取指定 API 密钥在过去 24 小时内按模型统计的调用次数。
+        Get per-model call counts of the specified API key over the past 24 hours.
 
         Args:
-            key: 要查询的 API 密钥。
+            key: the API key to query.
 
         Returns:
-            一个字典，其中键是模型名称，值是调用次数。
-            如果查询出错或没有找到记录，可能返回 None 或空字典。
+            A dict whose keys are model names and values are call counts.
+            May return None or an empty dict if the query fails or no records are found.
             Example: {"gemini-pro": 10, "gemini-1.5-pro-latest": 5}
         """
         logger.info(

@@ -1,5 +1,5 @@
 """
-通用工具函数模块
+Common utility functions module
 """
 
 import base64
@@ -23,17 +23,17 @@ VERSION_FILE_PATH = PROJECT_ROOT / "VERSION"
 
 def extract_mime_type_and_data(base64_string: str) -> Tuple[Optional[str], str]:
     """
-    从 base64 字符串中提取 MIME 类型和数据
+    Extract the MIME type and data from a base64 string
 
     Args:
-        base64_string: 可能包含 MIME 类型信息的 base64 字符串
+        base64_string: a base64 string that may contain MIME type information
 
     Returns:
         tuple: (mime_type, encoded_data)
     """
-    # 检查字符串是否以 "data:" 格式开始
+    # Check whether the string starts with "data:"
     if base64_string.startswith("data:"):
-        # 提取 MIME 类型和数据
+        # Extract the MIME type and data
         pattern = DATA_URL_PATTERN
         match = re.match(pattern, base64_string)
         if match:
@@ -43,26 +43,26 @@ def extract_mime_type_and_data(base64_string: str) -> Tuple[Optional[str], str]:
             encoded_data = match.group(2)
             return mime_type, encoded_data
 
-    # 如果不是预期格式，假定它只是数据部分
+    # If it is not the expected format, assume it is just the data part
     return None, base64_string
 
 
 def convert_image_to_base64(url: str) -> str:
     """
-    将图片URL转换为base64编码
+    Convert an image URL to base64 encoding
 
     Args:
-        url: 图片URL
+        url: image URL
 
     Returns:
-        str: base64编码的图片数据
+        str: base64-encoded image data
 
     Raises:
-        Exception: 如果获取图片失败
+        Exception: if fetching the image fails
     """
     response = requests.get(url)
     if response.status_code == 200:
-        # 将图片内容转换为base64
+        # Convert the image content to base64
         img_data = base64.b64encode(response.content).decode("utf-8")
         return img_data
     else:
@@ -71,14 +71,14 @@ def convert_image_to_base64(url: str) -> str:
 
 def format_json_response(data: Dict[str, Any], indent: int = 2) -> str:
     """
-    格式化JSON响应
+    Format a JSON response
 
     Args:
-        data: 要格式化的数据
-        indent: 缩进空格数
+        data: the data to format
+        indent: number of indent spaces
 
     Returns:
-        str: 格式化后的JSON字符串
+        str: the formatted JSON string
     """
     return json.dumps(data, indent=indent, ensure_ascii=False)
 
@@ -87,24 +87,24 @@ def parse_prompt_parameters(
     prompt: str, default_ratio: str = "1:1"
 ) -> Tuple[str, int, str]:
     """
-    从prompt中解析参数
+    Parse parameters from the prompt
 
-    支持的格式:
-    - {n:数量} 例如: {n:2} 生成2张图片
-    - {ratio:比例} 例如: {ratio:16:9} 使用16:9比例
+    Supported formats:
+    - {n:count} e.g. {n:2} generates 2 images
+    - {ratio:ratio} e.g. {ratio:16:9} uses a 16:9 aspect ratio
 
     Args:
-        prompt: 提示文本
-        default_ratio: 默认比例
+        prompt: prompt text
+        default_ratio: default ratio
 
     Returns:
-        tuple: (清理后的提示文本, 图片数量, 比例)
+        tuple: (cleaned prompt text, image count, ratio)
     """
-    # 默认值
+    # Default values
     n = 1
     aspect_ratio = default_ratio
 
-    # 解析n参数
+    # Parse the n parameter
     n_match = re.search(r"{n:(\d+)}", prompt)
     if n_match:
         n = int(n_match.group(1))
@@ -112,7 +112,7 @@ def parse_prompt_parameters(
             raise ValueError(f"Invalid n value: {n}. Must be between 1 and 4.")
         prompt = prompt.replace(n_match.group(0), "").strip()
 
-    # 解析ratio参数
+    # Parse the ratio parameter
     ratio_match = re.search(r"{ratio:(\d+:\d+)}", prompt)
     if ratio_match:
         aspect_ratio = ratio_match.group(1)
@@ -127,13 +127,13 @@ def parse_prompt_parameters(
 
 def extract_image_urls_from_markdown(text: str) -> List[str]:
     """
-    从Markdown文本中提取图片URL
+    Extract image URLs from Markdown text
 
     Args:
-        text: Markdown文本
+        text: Markdown text
 
     Returns:
-        List[str]: 图片URL列表
+        List[str]: list of image URLs
     """
     pattern = IMAGE_URL_PATTERN
     matches = re.findall(pattern, text)
@@ -142,19 +142,19 @@ def extract_image_urls_from_markdown(text: str) -> List[str]:
 
 def is_valid_api_key(key: str) -> bool:
     """
-    检查API密钥格式是否有效
+    Check whether the API key format is valid
 
     Args:
-        key: API密钥
+        key: API key
 
     Returns:
-        bool: 如果密钥格式有效则返回True
+        bool: True if the key format is valid
     """
-    # 检查Gemini API密钥格式（支持旧版 AIza 与新版 AQ. 格式）
+    # Check the Gemini API key format (supports the old AIza and new AQ. formats)
     if key.startswith("AIza") or key.startswith("AQ."):
         return len(key) >= 30
 
-    # 检查OpenAI API密钥格式
+    # Check the OpenAI API key format
     if key.startswith("sk-"):
         return len(key) >= 30
 
@@ -235,15 +235,15 @@ def is_image_upload_configured(settings: Settings) -> bool:
 def calculate_retry_delay(
     retry_attempt: int, config_str: str, max_delay: float = 300.0
 ) -> float:
-    """计算当前重试次数对应的等待间隔时间（秒）。
+    """Calculate the wait interval (seconds) for the current retry attempt.
 
-    参数:
-        retry_attempt: 当前第几次重试（1-based，第1次重试传1，第2次传2...）
-        config_str: 重试间隔配置字符串，以空格分隔（如 "10 20 30" 或 "10 1.2x 2x" 或 "10 1.2x 2x 40"）
-        max_delay: 单次重试最大等待上限（秒），默认 300 秒（5分钟）
+    Args:
+        retry_attempt: which retry this is (1-based; pass 1 for the first retry, 2 for the second, ...)
+        config_str: space-separated retry interval configuration string (e.g. "10 20 30" or "10 1.2x 2x" or "10 1.2x 2x 40")
+        max_delay: upper limit for a single retry wait (seconds), default 300 seconds (5 minutes)
 
-    返回:
-        float: 本次重试应等待的秒数（>= 0.0）
+    Returns:
+        float: number of seconds to wait for this retry (>= 0.0)
     """
     if retry_attempt <= 0 or not config_str or not isinstance(config_str, str):
         return 0.0
@@ -286,13 +286,13 @@ def parse_upstream_error(
     raw_error: Any, default_status_code: int = 500
 ) -> Tuple[int, str, Optional[Dict[str, Any]]]:
     """
-    解析上游返回的原始错误信息（可能是 JSON 字符串、字典或普通异常文本）。
+    Parse the raw error information returned by upstream (may be a JSON string, a dict or plain exception text).
 
     Returns:
         tuple: (status_code, clean_message, error_dict)
-        - status_code: HTTP 状态码
-        - clean_message: 纯文本错误描述
-        - error_dict: 若上游返回了规范的 error 字典对象则返回该字典，否则为 None
+        - status_code: HTTP status code
+        - clean_message: plain-text error description
+        - error_dict: the standard error dict object if upstream returned one, otherwise None
     """
     status_code = default_status_code
     clean_message = ""
@@ -302,7 +302,7 @@ def parse_upstream_error(
         parsed = raw_error
     elif isinstance(raw_error, str):
         trimmed = raw_error.strip()
-        if trimmed.startswith("{") and trimmed.endswith("}"):
+        if trimmed[:1] + trimmed[-1:] in ("{}", "[]"):
             try:
                 parsed = json.loads(trimmed)
             except Exception:
@@ -311,6 +311,10 @@ def parse_upstream_error(
             parsed = None
     else:
         parsed = None
+
+    # the OpenAI-compatible endpoint wraps its errors in a list
+    if isinstance(parsed, list) and parsed:
+        parsed = parsed[0]
 
     if isinstance(parsed, dict):
         if "error" in parsed and isinstance(parsed["error"], dict):
@@ -338,9 +342,9 @@ SKIP_THOUGHT_SIGNATURE_VALUE = "skip_thought_signature_validator"
 
 def patch_missing_thought_signatures(contents: Any) -> None:
     """
-    向 Google 发送 contents 前，遍历所有 role == "model" 的消息：
-    只要某条消息的第一个包含 functionCall 的 part 既没有 thoughtSignature 也没有 thought_signature，
-    就自动补上 Google 官方的校验跳过标识。
+    Before sending contents to Google, iterate over all messages with role == "model":
+    if the first part containing functionCall in a message has neither thoughtSignature nor thought_signature,
+    automatically add Google's official skip-validation marker.
     """
     if not isinstance(contents, list):
         return
@@ -364,26 +368,26 @@ def patch_missing_thought_signatures(contents: Any) -> None:
                     part.pop("thought_signature", None)
                 part["thoughtSignature"] = SKIP_THOUGHT_SIGNATURE_VALUE
 
-            # Google 仅要求同条 model 消息中第一个包含 functionCall 的 part 携带签名
+            # Google only requires the first functionCall part in a given model message to carry a signature
             break
 
 
 def ensure_aware_local_datetime(dt: datetime) -> datetime:
-    """将无时区的本地 datetime 显式附加系统本地时区偏移，避免跨时区解析歧义。"""
+    """Explicitly attach the system local time zone offset to a naive local datetime, avoiding cross-time-zone parsing ambiguity."""
     if dt.tzinfo is None:
         return dt.astimezone()
     return dt
 
 
 def to_naive_local_datetime(dt: datetime) -> datetime:
-    """将带时区的 datetime 转为服务端本地无时区 datetime，用于兼容数据库 DateTime 字段查询与差值计算。"""
+    """Convert a time-zone-aware datetime to a server-local naive datetime, for querying and diff calculations against database DateTime fields."""
     if dt.tzinfo is not None:
         return dt.astimezone().replace(tzinfo=None)
     return dt
 
 
 def format_local_iso(dt: Any) -> Any:
-    """将 datetime 格式化为携带明确本地时区偏移的 ISO8601 字符串。"""
+    """Format a datetime as an ISO8601 string with an explicit local time zone offset."""
     if isinstance(dt, datetime):
         return ensure_aware_local_datetime(dt).isoformat()
     return dt

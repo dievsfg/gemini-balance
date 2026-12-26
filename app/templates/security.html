@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Security - Gemini Balance{% endblock %}
+{% block head_extra_styles %}
+<style>pre{white-space:pre-wrap;word-break:break-all;background:var(--raised);padding:.6rem;border-radius:.5rem;margin-bottom:.75rem}pre:empty{display:none}</style>
+{% endblock %}
+{% block content %}
+<main class="app-main">
+  <h1 class="page-title">Security</h1>
+  <section class="card p-5 mb-4">
+<h2 class="font-bold text-lg mb-2">Client API keys</h2>
+<p class="text-gray-600 text-sm mb-3">One per app. They can call the API and can never open this admin UI.</p>
+<form class="flex flex-wrap gap-2 mb-3" id="new-key"><input class="px-3 py-2" id="name" placeholder="name, e.g. hermes" required maxlength="60">
+<input class="px-3 py-2" id="rpm" type="number" min="0" placeholder="requests/min (0 = no limit)"><button class="px-4 py-2 rounded-lg bg-primary-600 hover:bg-primary-700 text-white font-medium">Create</button></form>
+<pre id="created"></pre>
+<div class="overflow-x-auto"><table class="styled-table"><thead><tr><th>Name</th><th>Created</th><th>Last used</th><th>Limit/min</th><th></th></tr></thead><tbody id="keys"></tbody></table></div>
+  </section>
+  <section class="card p-5 mb-4">
+<h2 class="font-bold text-lg mb-2">Reveal a Gemini key</h2>
+<p class="text-gray-600 text-sm mb-3">Elsewhere keys appear as ids (AQ.id_...). Paste one here and confirm your password.</p>
+<form class="flex flex-wrap gap-2 mb-3" id="reveal"><input class="px-3 py-2" id="key-id" placeholder="AQ.id_..." required size="44">
+<input class="px-3 py-2" id="password" type="password" placeholder="admin password" required autocomplete="current-password"><button class="px-4 py-2 rounded-lg bg-primary-600 hover:bg-primary-700 text-white font-medium">Reveal</button></form>
+<pre id="revealed"></pre>
+  </section>
+  <section class="card p-5 mb-4">
+<h2 class="font-bold text-lg mb-2">Audit log</h2>
+<div class="overflow-x-auto"><table class="styled-table"><thead><tr><th>Time</th><th>IP</th><th>Action</th><th>Target</th></tr></thead><tbody id="audit"></tbody></table></div>
+  </section>
+  <button id="logout-all" class="px-4 py-2 rounded-lg bg-danger-600 hover:bg-danger-700 text-white font-medium">Log out everywhere</button>
+</main>
+{% endblock %}
+{% block body_scripts %}
+<script src="{{ static_url('js/security.js') }}"></script>
+{% endblock %}

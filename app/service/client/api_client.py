@@ -11,6 +11,7 @@ import httpx
 
 from app.config.config import settings
 from app.core.constants import DEFAULT_TIMEOUT
+from app.service.client.thinking import relax_thinking
 from app.log.logger import get_api_client_logger
 from app.utils.helpers import patch_missing_thought_signatures
 
@@ -18,7 +19,7 @@ logger = get_api_client_logger()
 
 
 def select_proxy(api_key: str) -> Optional[str]:
-    """根据代理总开关、单代理禁用列表和固定策略选择当前请求使用的代理"""
+    """Select the proxy for this request based on the master switch, the disabled proxy list and the sticky strategy"""
     if not getattr(settings, "PROXIES_ENABLED", True):
         return None
 
@@ -44,8 +45,20 @@ def select_proxy(api_key: str) -> Optional[str]:
     return random.choice(active_proxies)
 
 
+async def _post_adapting(client, url, payload, headers):
+    """POST, retrying with a weaker thinking setting when the model rejects it."""
+    while True:
+        response = await client.post(url, json=payload, headers=headers)
+        if response.status_code == 200:
+            return response
+        adapted = relax_thinking(payload, response.status_code, response.text)
+        if adapted is None:
+            return response
+        payload = adapted
+
+
 class ApiClient(ABC):
-    """API客户端基类"""
+    """Base class for API clients"""
 
     @abstractmethod
     async def generate_content(
@@ -61,7 +74,7 @@ class ApiClient(ABC):
 
 
 class GeminiApiClient(ApiClient):
-    """Gemini API客户端"""
+    """Gemini API client"""
 
     def __init__(self, base_url: str, timeout: int = DEFAULT_TIMEOUT):
         self.base_url = base_url
@@ -86,7 +99,7 @@ class GeminiApiClient(ApiClient):
         return headers
 
     async def get_models(self, api_key: str) -> Optional[Dict[str, Any]]:
-        """获取可用的 Gemini 模型列表"""
+        """Get the list of available Gemini models"""
         timeout = httpx.Timeout(timeout=5)
 
         proxy_to_use = select_proxy(api_key)
@@ -94,18 +107,19 @@ class GeminiApiClient(ApiClient):
             logger.info(f"Using proxy for getting models: {proxy_to_use}")
 
         headers = self._prepare_headers()
+        headers["x-goog-api-key"] = api_key
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
-            url = f"{self.base_url}/models?key={api_key}&pageSize=1000"
+            url = f"{self.base_url}/models?pageSize=1000"
             try:
                 response = await client.get(url, headers=headers)
                 response.raise_for_status()
                 return response.json()
             except httpx.HTTPStatusError as e:
-                logger.error(f"获取模型列表失败: {e.response.status_code}")
+                logger.error(f"Failed to get model list: {e.response.status_code}")
                 logger.error(e.response.text)
                 return None
             except httpx.RequestError as e:
-                logger.error(f"请求模型列表失败: {e}")
+                logger.error(f"Model list request failed: {e}")
                 return None
 
     async def generate_content(
@@ -119,12 +133,13 @@ class GeminiApiClient(ApiClient):
             logger.info(f"Using proxy for generate_content: {proxy_to_use}")
 
         headers = self._prepare_headers()
+        headers["x-goog-api-key"] = api_key
         if isinstance(payload, dict) and "contents" in payload:
             patch_missing_thought_signatures(payload["contents"])
 
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
-            url = f"{self.base_url}/models/{model}:generateContent?key={api_key}"
-            response = await client.post(url, json=payload, headers=headers)
+            url = f"{self.base_url}/models/{model}:generateContent"
+            response = await _post_adapting(client, url, payload, headers)
 
             if response.status_code != 200:
                 error_content = response.text
@@ -134,7 +149,7 @@ class GeminiApiClient(ApiClient):
                 raise Exception(response.status_code, error_content)
             response_data = response.json()
 
-            # 检查响应结构的基本信息
+            # Check basic information about the response structure
             if not response_data.get("candidates"):
                 logger.warning("No candidates found in API response")
 
@@ -151,19 +166,25 @@ class GeminiApiClient(ApiClient):
             logger.info(f"Using proxy for stream_generate_content: {proxy_to_use}")
 
         headers = self._prepare_headers()
+        headers["x-goog-api-key"] = api_key
         if isinstance(payload, dict) and "contents" in payload:
             patch_missing_thought_signatures(payload["contents"])
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
-            url = f"{self.base_url}/models/{model}:streamGenerateContent?alt=sse&key={api_key}"
-            async with client.stream(
-                method="POST", url=url, json=payload, headers=headers
-            ) as response:
-                if response.status_code != 200:
-                    error_content = await response.aread()
-                    error_msg = error_content.decode("utf-8")
-                    raise Exception(response.status_code, error_msg)
-                async for line in response.aiter_lines():
-                    yield line
+            url = f"{self.base_url}/models/{model}:streamGenerateContent?alt=sse"
+            while True:
+                async with client.stream(
+                    method="POST", url=url, json=payload, headers=headers
+                ) as response:
+                    if response.status_code != 200:
+                        error_msg = (await response.aread()).decode("utf-8")
+                        adapted = relax_thinking(payload, response.status_code, error_msg)
+                        if adapted is None:
+                            raise Exception(response.status_code, error_msg)
+                        payload = adapted
+                        continue
+                    async for line in response.aiter_lines():
+                        yield line
+                    return
 
     async def stream_generate_content_as_response(
         self,
@@ -172,7 +193,7 @@ class GeminiApiClient(ApiClient):
         api_key: str,
         timeout: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """向上游发起流式请求，并在流式响应完全结束或超时后聚合为一个完整的 response 字典。"""
+        """Make a streaming request upstream and aggregate it into one complete response dict after the stream ends or times out."""
         if timeout is None:
             timeout = getattr(settings, "FAKE_STREAM_STREAMING_TIMEOUT_SECONDS", 120)
         timeout = max(1, timeout)
@@ -277,8 +298,9 @@ class GeminiApiClient(ApiClient):
             logger.info(f"Using proxy for counting tokens: {proxy_to_use}")
 
         headers = self._prepare_headers()
+        headers["x-goog-api-key"] = api_key
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
-            url = f"{self.base_url}/models/{model}:countTokens?key={api_key}"
+            url = f"{self.base_url}/models/{model}:countTokens"
             response = await client.post(url, json=payload, headers=headers)
             if response.status_code != 200:
                 error_content = response.text
@@ -288,7 +310,7 @@ class GeminiApiClient(ApiClient):
     async def embed_content(
         self, payload: Dict[str, Any], model: str, api_key: str
     ) -> Dict[str, Any]:
-        """单一嵌入内容生成"""
+        """Single embedding generation"""
         timeout = httpx.Timeout(self.timeout, read=self.timeout)
         model = self._get_real_model(model)
 
@@ -297,8 +319,9 @@ class GeminiApiClient(ApiClient):
             logger.info(f"Using proxy for embedding: {proxy_to_use}")
 
         headers = self._prepare_headers()
+        headers["x-goog-api-key"] = api_key
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
-            url = f"{self.base_url}/models/{model}:embedContent?key={api_key}"
+            url = f"{self.base_url}/models/{model}:embedContent"
             response = await client.post(url, json=payload, headers=headers)
             if response.status_code != 200:
                 error_content = response.text
@@ -311,7 +334,7 @@ class GeminiApiClient(ApiClient):
     async def batch_embed_contents(
         self, payload: Dict[str, Any], model: str, api_key: str
     ) -> Dict[str, Any]:
-        """批量嵌入内容生成"""
+        """Batch embedding generation"""
         timeout = httpx.Timeout(self.timeout, read=self.timeout)
         model = self._get_real_model(model)
 
@@ -320,8 +343,9 @@ class GeminiApiClient(ApiClient):
             logger.info(f"Using proxy for batch embedding: {proxy_to_use}")
 
         headers = self._prepare_headers()
+        headers["x-goog-api-key"] = api_key
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
-            url = f"{self.base_url}/models/{model}:batchEmbedContents?key={api_key}"
+            url = f"{self.base_url}/models/{model}:batchEmbedContents"
             response = await client.post(url, json=payload, headers=headers)
             if response.status_code != 200:
                 error_content = response.text
@@ -333,7 +357,7 @@ class GeminiApiClient(ApiClient):
 
 
 class OpenaiApiClient(ApiClient):
-    """OpenAI API客户端"""
+    """OpenAI API client"""
 
     def __init__(self, base_url: str, timeout: int = DEFAULT_TIMEOUT):
         self.base_url = base_url
@@ -376,7 +400,7 @@ class OpenaiApiClient(ApiClient):
         headers = self._prepare_headers(api_key)
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
             url = f"{self.base_url}/openai/chat/completions"
-            response = await client.post(url, json=payload, headers=headers)
+            response = await _post_adapting(client, url, payload, headers)
             if response.status_code != 200:
                 error_content = response.text
                 raise Exception(response.status_code, error_content)
@@ -393,15 +417,20 @@ class OpenaiApiClient(ApiClient):
         headers = self._prepare_headers(api_key)
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
             url = f"{self.base_url}/openai/chat/completions"
-            async with client.stream(
-                method="POST", url=url, json=payload, headers=headers
-            ) as response:
-                if response.status_code != 200:
-                    error_content = await response.aread()
-                    error_msg = error_content.decode("utf-8")
-                    raise Exception(response.status_code, error_msg)
-                async for line in response.aiter_lines():
-                    yield line
+            while True:
+                async with client.stream(
+                    method="POST", url=url, json=payload, headers=headers
+                ) as response:
+                    if response.status_code != 200:
+                        error_msg = (await response.aread()).decode("utf-8")
+                        adapted = relax_thinking(payload, response.status_code, error_msg)
+                        if adapted is None:
+                            raise Exception(response.status_code, error_msg)
+                        payload = adapted
+                        continue
+                    async for line in response.aiter_lines():
+                        yield line
+                    return
 
     async def create_embeddings(
         self, input: str, model: str, api_key: str

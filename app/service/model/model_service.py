@@ -15,7 +15,7 @@ class ModelService:
         gemini_models = await api_client.get_models(api_key)
 
         if gemini_models is None:
-            logger.error("从 API 客户端获取模型列表失败。")
+            logger.error("Failed to get the model list from the API client.")
             return None
 
         try:
@@ -30,7 +30,7 @@ class ModelService:
             gemini_models["models"] = filtered_models_list
             return gemini_models
         except Exception as e:
-            logger.error(f"处理模型列表时出错: {e}")
+            logger.error(f"Error processing the model list: {e}")
             return None
 
     @staticmethod
@@ -38,10 +38,10 @@ class ModelService:
         model: Dict[str, Any], force_base_model_id: Optional[str] = None
     ) -> Dict[str, Any]:
         """
-        确保 Gemini 模型字典中包含 baseModelId 字段且紧跟在 name 字段下方。
-        - 若指定 force_base_model_id（如衍生模型），强制设为该值；
-        - 否则若模型已有非空 baseModelId，保留原值；
-        - 否则从 name 字段提取（去掉 'models/' 前缀）。
+        Ensure the Gemini model dict contains a baseModelId field placed right after the name field.
+        - If force_base_model_id is given (e.g. derived models), force that value;
+        - otherwise, if the model already has a non-empty baseModelId, keep it;
+        - otherwise extract it from the name field (stripping the 'models/' prefix).
         """
         if not isinstance(model, dict):
             return model
@@ -75,7 +75,7 @@ class ModelService:
     def build_gemini_models_response(
         self, models_data: Dict[str, Any]
     ) -> Dict[str, Any]:
-        """构建带 baseModelId 与衍生模型（搜索、图像、非思考）的 Gemini 模型列表响应。"""
+        """Build the Gemini model list response with baseModelId and derived models (search, image, non-thinking)."""
         models_json = deepcopy(models_data)
         base_models = [
             self.ensure_base_model_id(m) for m in models_json.get("models", [])
@@ -117,7 +117,7 @@ class ModelService:
         return models_json
 
     async def get_gemini_openai_models(self, api_key: str) -> Optional[Dict[str, Any]]:
-        """获取 Gemini 模型并转换为 OpenAI 格式"""
+        """Get Gemini models and convert them to OpenAI format"""
         gemini_models = await self.get_gemini_models(api_key)
         if gemini_models is None:
             return None

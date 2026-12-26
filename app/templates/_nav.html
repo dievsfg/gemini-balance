@@ -1,0 +1,21 @@
+{% set path = request.url.path %}
+<header class="app-header">
+  <div class="app-header-inner">
+    <a class="app-brand" href="/keys"><img src="{{ static_url('icons/logo.png') }}" alt="">Gemini Balance</a>
+    <nav class="app-nav" aria-label="Main">
+      <a href="/keys" {% if path == '/keys' %}aria-current="page"{% endif %}><i class="fas fa-key"></i> Keys</a>
+      <a href="/config" {% if path == '/config' %}aria-current="page"{% endif %}><i class="fas fa-sliders"></i> Settings</a>
+      <a href="/logs" {% if path == '/logs' %}aria-current="page"{% endif %}><i class="fas fa-triangle-exclamation"></i> Error logs</a>
+      <a href="/security" {% if path == '/security' %}aria-current="page"{% endif %}><i class="fas fa-shield-halved"></i> Security</a>
+    </nav>
+    <div class="app-tools">
+      <select data-theme-select aria-label="Theme">
+        <option value="system">System theme</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+      <button type="button" onclick="refreshPage(this)" title="Refresh" aria-label="Refresh"><i class="fas fa-rotate"></i></button>
+      <button type="button" id="logout">Log out</button>
+    </div>
+  </div>
+</header>

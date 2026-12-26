@@ -78,7 +78,7 @@ async def process_get_error_logs(
     sort_order: str,
 ) -> Dict[str, Any]:
     """
-    处理错误日志的检索，支持分页和过滤。
+    Handle retrieval of error logs, with pagination and filtering.
     """
     try:
         logs_data = await db_services.get_error_logs(
@@ -107,8 +107,8 @@ async def process_get_error_logs(
 
 async def process_get_error_log_details(log_id: int) -> Optional[Dict[str, Any]]:
     """
-    处理特定错误日志详细信息的检索。
-    如果未找到，则返回 None。
+    Handle retrieval of the details of a specific error log.
+    Return None if not found.
     """
     try:
         log_details = await db_services.get_error_log_details(log_id=log_id)
@@ -128,7 +128,7 @@ async def process_find_error_log_by_info(
     window_seconds: int = 100,
 ) -> Optional[Dict[str, Any]]:
     """
-    根据 key/状态码/时间窗口 查询最匹配的一条错误日志，未找到则返回 None。
+    Query the best matching error log by key/status code/time window; return None if not found.
     """
     try:
         return await db_services.find_error_log_by_info(
@@ -147,8 +147,8 @@ async def process_find_error_log_by_info(
 
 async def process_delete_error_logs_by_ids(log_ids: List[int]) -> int:
     """
-    按 ID 批量删除错误日志。
-    返回尝试删除的日志数量。
+    Bulk delete error logs by ID.
+    Return the number of logs attempted to delete.
     """
     if not log_ids:
         return 0
@@ -165,8 +165,8 @@ async def process_delete_error_logs_by_ids(log_ids: List[int]) -> int:
 
 async def process_delete_error_log_by_id(log_id: int) -> bool:
     """
-    按 ID 删除单个错误日志。
-    如果删除成功（或找到日志并尝试删除），则返回 True，否则返回 False。
+    Delete a single error log by ID.
+    Return True if deleted successfully (or the log was found and deletion attempted), otherwise False.
     """
     try:
         success = await db_services.delete_error_log_by_id(log_id)
@@ -181,8 +181,8 @@ async def process_delete_error_log_by_id(log_id: int) -> bool:
 
 async def process_delete_all_error_logs() -> int:
     """
-    处理删除所有错误日志的请求。
-    返回删除的日志数量。
+    Handle requests to delete all error logs.
+    Return the number of logs deleted.
     """
     try:
         if not database.is_connected:

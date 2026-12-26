@@ -1,5 +1,5 @@
 """
-配置服务模块
+Configuration service module
 """
 
 import datetime
@@ -10,6 +10,7 @@ from dotenv import find_dotenv, load_dotenv
 from fastapi import HTTPException
 from sqlalchemy import insert, update
 
+from app.config.config import ENV_ONLY_SETTINGS
 from app.config.config import Settings as ConfigSettings
 from app.config.config import settings
 from app.database.connection import database
@@ -26,20 +27,28 @@ logger = get_config_routes_logger()
 
 
 class ConfigService:
-    """配置服务类，用于管理应用程序配置"""
+    """Configuration service class for managing application configuration"""
 
     @staticmethod
     async def get_config() -> Dict[str, Any]:
-        return settings.model_dump()
+        return settings.model_dump(exclude={"AUTH_TOKEN"})
 
     @staticmethod
     async def update_config(config_data: Dict[str, Any]) -> Dict[str, Any]:
+        config_data = {k: v for k, v in config_data.items() if k not in ENV_ONLY_SETTINGS}
+        for name in ("API_KEYS", "VERTEX_API_KEYS"):
+            if isinstance(config_data.get(name), list):
+                # drop duplicates and ids of keys that no longer exist
+                config_data[name] = list(dict.fromkeys(
+                    k for k in config_data[name]
+                    # ids of deleted keys, blanks and pasted sentences are not keys
+                    if str(k) and not str(k).startswith("AQ.id_") and not any(c.isspace() for c in str(k))))
         for key, value in config_data.items():
             if hasattr(settings, key):
                 setattr(settings, key, value)
                 logger.debug(f"Updated setting in memory: {key}")
 
-        # 获取现有设置
+        # Get existing settings
         existing_settings_raw: List[Dict[str, Any]] = await get_all_settings()
         existing_settings_map: Dict[str, Dict[str, Any]] = {
             s["key"]: s for s in existing_settings_raw
@@ -50,9 +59,9 @@ class ConfigService:
         settings_to_insert: List[Dict[str, Any]] = []
         now = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))
 
-        # 准备要更新或插入的数据
+        # Prepare the data to update or insert
         for key, value in config_data.items():
-            # 处理不同类型的值
+            # Handle values of different types
             if isinstance(value, list):
                 db_value = json.dumps(value)
             elif isinstance(value, dict):
@@ -62,11 +71,11 @@ class ConfigService:
             else:
                 db_value = str(value)
 
-            # 仅当值发生变化时才更新
+            # Update only when the value changes
             if key in existing_keys and existing_settings_map[key]["value"] == db_value:
                 continue
 
-            description = f"{key}配置项"
+            description = f"{key} setting"
 
             data = {
                 "key": key,
@@ -84,7 +93,7 @@ class ConfigService:
                 data["created_at"] = now
                 settings_to_insert.append(data)
 
-        # 在事务中执行批量插入和更新
+        # Perform bulk insert and update in a transaction
         if settings_to_insert or settings_to_update:
             try:
                 async with database.transaction():
@@ -112,7 +121,7 @@ class ConfigService:
                 logger.error(f"Failed to bulk update/insert settings: {str(e)}")
                 raise
 
-        # 重置并重新初始化 KeyManager
+        # Reset and reinitialize KeyManager
         try:
             await reset_key_manager_instance()
             await get_key_manager_instance(settings.API_KEYS, settings.VERTEX_API_KEYS)
@@ -124,30 +133,30 @@ class ConfigService:
 
     @staticmethod
     async def delete_key(key_to_delete: str) -> Dict[str, Any]:
-        """删除单个API密钥"""
-        # 确保 settings.API_KEYS 是一个列表
+        """Delete a single API key"""
+        # Make sure settings.API_KEYS is a list
         if not isinstance(settings.API_KEYS, list):
             settings.API_KEYS = []
 
         original_keys_count = len(settings.API_KEYS)
-        # 创建一个不包含待删除密钥的新列表
+        # Create a new list without the key to delete
         updated_api_keys = [k for k in settings.API_KEYS if k != key_to_delete]
 
         if len(updated_api_keys) < original_keys_count:
-            # 密钥已找到并从列表中移除
-            settings.API_KEYS = updated_api_keys  # 首先更新内存中的 settings
-            # 使用 update_config 持久化更改，它同时处理数据库和 KeyManager
+            # The key was found and removed from the list
+            settings.API_KEYS = updated_api_keys  # First update the in-memory settings
+            # Use update_config to persist the change; it handles both the database and KeyManager
             await ConfigService.update_config({"API_KEYS": settings.API_KEYS})
-            logger.info(f"密钥 '{key_to_delete}' 已成功删除。")
-            return {"success": True, "message": f"密钥 '{key_to_delete}' 已成功删除。"}
+            logger.info(f"Key '{key_to_delete}' was deleted successfully.")
+            return {"success": True, "message": f"Key '{key_to_delete}' was deleted successfully."}
         else:
-            # 未找到密钥
-            logger.warning(f"尝试删除密钥 '{key_to_delete}'，但未找到该密钥。")
-            return {"success": False, "message": f"未找到密钥 '{key_to_delete}'。"}
+            # Key not found
+            logger.warning(f"Attempted to delete key '{key_to_delete}', but it was not found.")
+            return {"success": False, "message": f"Key '{key_to_delete}' not found."}
 
     @staticmethod
     async def delete_selected_keys(keys_to_delete: List[str]) -> Dict[str, Any]:
-        """批量删除选定的API密钥"""
+        """Bulk delete the selected API keys"""
         if not isinstance(settings.API_KEYS, list):
             settings.API_KEYS = []
 
@@ -169,11 +178,11 @@ class ConfigService:
             settings.API_KEYS = current_api_keys
             await ConfigService.update_config({"API_KEYS": settings.API_KEYS})
             logger.info(
-                f"成功删除 {deleted_count} 个密钥。密钥: {keys_actually_removed}"
+                f"Successfully deleted {deleted_count} keys."
             )
-            message = f"成功删除 {deleted_count} 个密钥。"
+            message = f"Successfully deleted {deleted_count} keys."
             if not_found_keys:
-                message += f" {len(not_found_keys)} 个密钥未找到: {not_found_keys}。"
+                message += f" {len(not_found_keys)} keys were not found."
             return {
                 "success": True,
                 "message": message,
@@ -181,11 +190,11 @@ class ConfigService:
                 "not_found_keys": not_found_keys,
             }
         else:
-            message = "没有密钥被删除。"
+            message = "No keys were deleted."
             if not_found_keys:
-                message = f"所有 {len(not_found_keys)} 个指定的密钥均未找到: {not_found_keys}。"
+                message = f"None of the {len(not_found_keys)} specified keys were found: {not_found_keys}."
             elif not keys_to_delete:
-                message = "未指定要删除的密钥。"
+                message = "No keys specified for deletion."
             logger.warning(message)
             return {
                 "success": False,
@@ -197,35 +206,35 @@ class ConfigService:
     @staticmethod
     async def reset_config() -> Dict[str, Any]:
         """
-        重置配置：优先从系统环境变量加载，然后从 .env 文件加载，
-        更新内存中的 settings 对象，并刷新 KeyManager。
+        Reset configuration: load from system environment variables first, then from the .env file,
+        update the in-memory settings object, and refresh KeyManager.
 
         Returns:
-            Dict[str, Any]: 重置后的配置字典
+            Dict[str, Any]: the configuration dict after reset
         """
-        # 1. 重新加载配置对象，它应该处理环境变量和 .env 的优先级
+        # 1. Reload the configuration object, which should handle the precedence of environment variables and .env
         _reload_settings()
         logger.info(
             "Settings object reloaded, prioritizing system environment variables then .env file."
         )
 
-        # 2. 重置并重新初始化 KeyManager
+        # 2. Reset and reinitialize KeyManager
         try:
             await reset_key_manager_instance()
-            # 确保使用更新后的 settings 中的 API_KEYS
+            # Make sure API_KEYS from the updated settings is used
             await get_key_manager_instance(settings.API_KEYS)
             logger.info("KeyManager instance re-initialized with reloaded settings.")
         except Exception as e:
             logger.error(f"Failed to re-initialize KeyManager during reset: {str(e)}")
-            # 根据需要决定是否抛出异常或继续
-            # 这里选择记录错误并继续
+            # Decide as needed whether to raise or continue
+            # Here we choose to log the error and continue
 
-        # 3. 返回更新后的配置
+        # 3. Return the updated configuration
         return await ConfigService.get_config()
 
     @staticmethod
     async def fetch_ui_models() -> List[Dict[str, Any]]:
-        """获取用于UI显示的模型列表"""
+        """Get the model list for UI display"""
         try:
             key_manager = await get_key_manager_instance()
             model_service = ModelService()
@@ -251,11 +260,11 @@ class ConfigService:
             )
 
 
-# 重新加载配置的函数
+# Function to reload the configuration
 def _reload_settings():
-    """重新加载环境变量并更新配置"""
-    # 显式加载 .env 文件，覆盖现有环境变量
+    """Reload environment variables and update the configuration"""
+    # Explicitly load the .env file, overriding existing environment variables
     load_dotenv(find_dotenv(), override=True)
-    # 更新现有 settings 对象的属性，而不是新建实例
+    # Update attributes of the existing settings object rather than creating a new instance
     for key, value in ConfigSettings().model_dump().items():
         setattr(settings, key, value)

@@ -32,11 +32,10 @@ class OpenAICompatiableService:
         request: ChatRequest,
         api_key: str,
     ) -> Union[Dict[str, Any], AsyncGenerator[str, None]]:
-        """创建聊天完成"""
-        request_dict = request.model_dump()
-        # 移除值为null的
-        request_dict = {k: v for k, v in request_dict.items() if v is not None}
-        del request_dict["top_k"]  # 删除top_k参数，目前不支持该参数
+        """Create a chat completion"""
+        request_dict = request.model_dump(exclude_unset=True, exclude_none=True)
+        request_dict["model"] = request.model
+        request_dict.pop("top_k", None)  # not supported upstream
         if request.stream:
             return self._handle_stream_completion(request.model, request_dict, api_key)
         return await self._handle_normal_completion(
@@ -47,9 +46,9 @@ class OpenAICompatiableService:
         self,
         request: ImageGenerationRequest,
     ) -> Dict[str, Any]:
-        """生成图片"""
+        """Generate images"""
         request_dict = request.model_dump()
-        # 移除值为null的
+        # Remove entries whose value is null
         request_dict = {k: v for k, v in request_dict.items() if v is not None}
         api_key = settings.PAID_KEY
         return await self.api_client.generate_images(request_dict, api_key)
@@ -60,13 +59,13 @@ class OpenAICompatiableService:
         model: str,
         api_key: str,
     ) -> Dict[str, Any]:
-        """创建嵌入"""
+        """Create embeddings"""
         return await self.api_client.create_embeddings(input_text, model, api_key)
 
     async def _handle_normal_completion(
         self, model: str, request: dict, api_key: str
     ) -> Dict[str, Any]:
-        """处理普通聊天完成"""
+        """Handle a normal chat completion"""
         start_time = time.perf_counter()
         request_datetime = datetime.datetime.now()
         is_success = False
@@ -110,7 +109,7 @@ class OpenAICompatiableService:
     async def _handle_stream_completion(
         self, model: str, payload: dict, api_key: str
     ) -> AsyncGenerator[str, None]:
-        """处理流式聊天完成，添加重试逻辑"""
+        """Handle streaming chat completion, with retry logic"""
         retries = 0
         max_retries = settings.MAX_RETRIES
         is_success = False
@@ -199,12 +198,4 @@ class OpenAICompatiableService:
                     request_time=request_datetime,
                     request_body=payload,
                     response_body={"lines": accumulated_lines} if is_success else None,
-                )
-                await add_request_log(
-                    model_name=model,
-                    api_key=final_api_key,
-                    is_success=is_success,
-                    status_code=status_code,
-                    latency_ms=latency_ms,
-                    request_time=request_datetime,
                 )

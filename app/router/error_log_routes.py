@@ -1,5 +1,5 @@
 """
-日志路由模块
+Log routes module
 """
 
 import asyncio
@@ -20,7 +20,7 @@ from fastapi import (
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from app.core.security import verify_auth_token
+from app.core.auth import is_admin
 from app.log.logger import get_log_routes_logger
 from app.service.error_log import error_log_service
 
@@ -69,25 +69,24 @@ async def get_error_logs_api(
     sort_order: str = Query("desc", description="Sort order ('asc' or 'desc')"),
 ):
     """
-    获取错误日志列表 (返回错误码)，支持过滤和排序
+    Get the error log list (returns error codes), with filtering and sorting
 
     Args:
-        request: 请求对象
-        limit: 限制数量
-        offset: 偏移量
-        key_search: 密钥搜索
-        error_search: 错误搜索 (可能搜索类型或日志内容，由DB层决定)
-        error_code_search: 错误码搜索
-        start_date: 开始日期
-        end_date: 结束日期
-        sort_by: 排序字段
-        sort_order: 排序顺序
+        request: request object
+        limit: maximum count
+        offset: offset
+        key_search: key search
+        error_search: error search (may search type or log content, decided by the DB layer)
+        error_code_search: error code search
+        start_date: start date
+        end_date: end date
+        sort_by: sort field
+        sort_order: sort order
 
     Returns:
         ErrorLogListResponse: An object containing the list of logs (with error_code) and the total count.
     """
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to error logs list")
         raise HTTPException(status_code=401, detail="Not authenticated")
 
@@ -141,10 +140,9 @@ class SuccessLogDetailResponse(BaseModel):
 @router.get("/errors/{log_id}/details", response_model=ErrorLogDetailResponse)
 async def get_error_log_detail_api(request: Request, log_id: int = Path(..., ge=1)):
     """
-    根据日志 ID 获取错误日志的详细信息 (包括 error_log 和 request_msg)
+    Get detailed information of an error log by log ID (including error_log and request_msg)
     """
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning(
             f"Unauthorized access attempt to error log details for ID: {log_id}"
         )
@@ -170,18 +168,17 @@ async def get_error_log_detail_api(request: Request, log_id: int = Path(..., ge=
 @router.get("/errors/lookup", response_model=ErrorLogDetailResponse)
 async def lookup_error_log_by_info(
     request: Request,
-    gemini_key: str = Query(..., description="完整的 Gemini key"),
-    timestamp: datetime = Query(..., description="请求时间 (ISO8601)"),
-    status_code: Optional[int] = Query(None, description="错误码 (可选)"),
+    gemini_key: str = Query(..., description="Full Gemini key"),
+    timestamp: datetime = Query(..., description="Request time (ISO8601)"),
+    status_code: Optional[int] = Query(None, description="Error code (optional)"),
     window_seconds: int = Query(
-        100, ge=1, le=300, description="时间窗口(秒), 默认100秒"
+        100, ge=1, le=300, description="Time window (seconds), default 100 seconds"
     ),
 ):
     """
-    通过 key / 错误码 / 时间窗口 查找最匹配的一条错误日志详情。
+    Find the details of the best matching error log by key / error code / time window.
     """
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to lookup error log by info")
         raise HTTPException(status_code=401, detail="Not authenticated")
 
@@ -207,18 +204,17 @@ async def lookup_error_log_by_info(
 @router.get("/success/lookup", response_model=SuccessLogDetailResponse)
 async def lookup_success_log_by_info(
     request: Request,
-    gemini_key: str = Query(..., description="完整的 API key"),
-    timestamp: datetime = Query(..., description="请求时间 (ISO8601)"),
-    status_code: Optional[int] = Query(None, description="状态码 (可选)"),
+    gemini_key: str = Query(..., description="Full API key"),
+    timestamp: datetime = Query(..., description="Request time (ISO8601)"),
+    status_code: Optional[int] = Query(None, description="Status code (optional)"),
     window_seconds: int = Query(
-        100, ge=1, le=300, description="时间窗口(秒), 默认100秒"
+        100, ge=1, le=300, description="Time window (seconds), default 100 seconds"
     ),
 ):
     """
-    通过 key / 状态码 / 时间窗口 查找最匹配的一条成功请求详情。
+    Find the details of the best matching successful request by key / status code / time window.
     """
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to lookup success log by info")
         raise HTTPException(status_code=401, detail="Not authenticated")
 
@@ -246,23 +242,22 @@ async def lookup_success_log_by_info(
 @router.get("/success/lookup-stream")
 async def lookup_success_log_stream_api(
     request: Request,
-    gemini_key: str = Query(..., description="完整的 API key"),
-    timestamp: datetime = Query(..., description="请求时间 (ISO8601)"),
-    status_code: Optional[int] = Query(None, description="状态码 (可选)"),
+    gemini_key: str = Query(..., description="Full API key"),
+    timestamp: datetime = Query(..., description="Request time (ISO8601)"),
+    status_code: Optional[int] = Query(None, description="Status code (optional)"),
     window_seconds: int = Query(
-        100, ge=1, le=300, description="时间窗口(秒), 默认100秒"
+        100, ge=1, le=300, description="Time window (seconds), default 100 seconds"
     ),
 ):
     """
-    单连接流式渐进下发成功请求详情：
-    Phase 1: 立即下发 meta 元数据事件 (秒级弹窗展示)
-    Phase 2: 分块流式推送 response_body (优先接收展示)
-    Phase 3: 分块流式推送 request_body
-    Phase 4: complete 结束
-    客户端断开时立即感知并中止数据传输。
+    Progressively stream successful request details over a single connection:
+    Phase 1: immediately send the meta metadata event (dialog appears within seconds)
+    Phase 2: stream response_body in chunks (received and shown first)
+    Phase 3: stream request_body in chunks
+    Phase 4: complete
+    Detect client disconnection immediately and abort the data transfer.
     """
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to stream lookup success log")
         raise HTTPException(status_code=401, detail="Not authenticated")
 
@@ -280,7 +275,7 @@ async def lookup_success_log_stream_api(
     async def event_generator():
         chunk_size = 16384  # 16KB per chunk
 
-        # 1. 发送 meta 事件
+        # 1. Send the meta event
         meta_payload = {
             "id": detail.get("id"),
             "api_key": detail.get("api_key"),
@@ -294,7 +289,7 @@ async def lookup_success_log_stream_api(
         if await request.is_disconnected():
             return
 
-        # 2. 优先分块发送 response_body
+        # 2. Send response_body in chunks first
         response_body = detail.get("response_body") or ""
         if response_body:
             for i in range(0, len(response_body), chunk_size):
@@ -307,7 +302,7 @@ async def lookup_success_log_stream_api(
         if await request.is_disconnected():
             return
 
-        # 3. 随后分块发送 request_body
+        # 3. Then send request_body in chunks
         request_body = detail.get("request_body") or ""
         if request_body:
             for i in range(0, len(request_body), chunk_size):
@@ -317,7 +312,7 @@ async def lookup_success_log_stream_api(
                 yield f"event: request_chunk\ndata: {json.dumps({'chunk': chunk}, ensure_ascii=False)}\n\n"
         yield "event: request_end\ndata: {}\n\n"
 
-        # 4. 传输完成
+        # 4. Transfer complete
         yield "event: complete\ndata: {}\n\n"
 
     return StreamingResponse(
@@ -336,10 +331,9 @@ async def delete_error_logs_bulk_api(
     request: Request, payload: Dict[str, List[int]] = Body(...)
 ):
     """
-    批量删除错误日志 (异步)
+    Bulk delete error logs (async)
     """
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to bulk delete error logs")
         raise HTTPException(status_code=401, detail="Not authenticated")
 
@@ -351,7 +345,7 @@ async def delete_error_logs_bulk_api(
         deleted_count = await error_log_service.process_delete_error_logs_by_ids(
             log_ids
         )
-        # 注意：异步函数返回的是尝试删除的数量，可能不是精确值
+        # Note: the async function returns the number of attempted deletions, which may not be exact
         logger.info(
             f"Attempted bulk deletion for {deleted_count} error logs with IDs: {log_ids}"
         )
@@ -366,10 +360,9 @@ async def delete_error_logs_bulk_api(
 @router.delete("/errors/all", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_all_error_logs_api(request: Request):
     """
-    删除所有错误日志 (异步)
+    Delete all error logs (async)
     """
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to delete all error logs")
         raise HTTPException(status_code=401, detail="Not authenticated")
 
@@ -388,17 +381,16 @@ async def delete_all_error_logs_api(request: Request):
 @router.delete("/errors/{log_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_error_log_api(request: Request, log_id: int = Path(..., ge=1)):
     """
-    删除单个错误日志 (异步)
+    Delete a single error log (async)
     """
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning(f"Unauthorized access attempt to delete error log ID: {log_id}")
         raise HTTPException(status_code=401, detail="Not authenticated")
 
     try:
         success = await error_log_service.process_delete_error_log_by_id(log_id)
         if not success:
-            # 服务层现在在未找到时返回 False，我们在这里转换为 404
+            # The service layer now returns False when not found; we convert that to a 404 here
             raise HTTPException(
                 status_code=404, detail=f"Error log with ID {log_id} not found"
             )

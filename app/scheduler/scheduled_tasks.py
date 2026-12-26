@@ -15,8 +15,8 @@ logger = Logger.setup_logger("scheduler")
 
 async def check_failed_keys():
     """
-    定时检查失败次数大于0的API密钥（含全局与模型粒度），并尝试进行探针测试。
-    如果验证成功，重置对应的失败计数；如果失败，维护或递增失败计数。
+    Periodically check API keys with failure counts above 0 (global and per-model) and probe them.
+    If verification succeeds, reset the corresponding failure count; if it fails, keep or increment it.
     """
     logger.info("Starting scheduled check for failed API keys...")
     try:
@@ -29,7 +29,7 @@ async def check_failed_keys():
 
         chat_service = GeminiChatService(settings.BASE_URL, key_manager)
 
-        # 1. 检查全局失败 key
+        # 1. Check globally failed keys
         keys_to_check = []
         async with key_manager.failure_count_lock:
             failure_counts_copy = key_manager.key_failure_counts.copy()
@@ -70,7 +70,7 @@ async def check_failed_keys():
                         ):
                             key_manager.key_failure_counts[key] += 1
 
-        # 2. 检查特定模型 429/失败的 (model_name, key)
+        # 2. Check (model_name, key) pairs that failed/429'd for a specific model
         model_keys_to_check = []
         async with key_manager.model_failure_count_lock:
             for model_name, counts in key_manager.model_key_failure_counts.items():
@@ -117,7 +117,7 @@ async def check_failed_keys():
 
 async def cleanup_expired_files():
     """
-    定时清理过期的文件记录
+    Periodically clean up expired file records
     """
     logger.info("Starting scheduled cleanup for expired files...")
     try:
@@ -137,9 +137,9 @@ async def cleanup_expired_files():
 
 
 def setup_scheduler():
-    """设置并启动 APScheduler"""
-    scheduler = AsyncIOScheduler(timezone=str(settings.TIMEZONE))  # 从配置读取时区
-    # 添加检查失败密钥的定时任务
+    """Set up and start APScheduler"""
+    scheduler = AsyncIOScheduler(timezone=str(settings.TIMEZONE))  # Read the time zone from the configuration
+    # Add the scheduled task for checking failed keys
     if settings.CHECK_INTERVAL_HOURS != 0:
         scheduler.add_job(
             check_failed_keys,
@@ -152,7 +152,7 @@ def setup_scheduler():
             f"Key check job scheduled to run every {settings.CHECK_INTERVAL_HOURS} hour(s)."
         )
 
-    # 新增：添加自动删除错误日志的定时任务，每天凌晨0点执行
+    # New: scheduled task to auto-delete error logs, runs daily at midnight
     scheduler.add_job(
         delete_old_error_logs,
         "cron",
@@ -163,7 +163,7 @@ def setup_scheduler():
     )
     logger.info("Auto-delete error logs job scheduled to run daily at 3:00 AM.")
 
-    # 新增：添加自动删除请求日志的定时任务，每天凌晨0点执行
+    # New: scheduled task to auto-delete request logs, runs daily at midnight
     scheduler.add_job(
         delete_old_request_logs_task,
         "cron",
@@ -176,7 +176,7 @@ def setup_scheduler():
         f"Auto-delete request logs job scheduled to run daily at 3:05 AM, if enabled and AUTO_DELETE_REQUEST_LOGS_DAYS is set to {settings.AUTO_DELETE_REQUEST_LOGS_DAYS} days."
     )
 
-    # 新增：添加文件过期清理的定时任务，每小时执行一次
+    # New: scheduled task to clean up expired files, runs hourly
     if getattr(settings, "FILES_CLEANUP_ENABLED", True):
         cleanup_interval = getattr(settings, "FILES_CLEANUP_INTERVAL_HOURS", 1)
         scheduler.add_job(
@@ -195,7 +195,7 @@ def setup_scheduler():
     return scheduler
 
 
-# 可以在这里添加一个全局的 scheduler 实例，以便在应用关闭时优雅地停止
+# A global scheduler instance could be added here to stop it gracefully on application shutdown
 scheduler_instance = None
 
 

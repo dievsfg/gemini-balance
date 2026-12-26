@@ -1,11 +1,11 @@
 """
-定时任务控制路由模块
+Scheduled task control routes module
 """
 
 from fastapi import APIRouter, Request, HTTPException, status
 from fastapi.responses import JSONResponse
 
-from app.core.security import verify_auth_token
+from app.core.auth import is_admin
 from app.scheduler.scheduled_tasks import start_scheduler, stop_scheduler
 from app.log.logger import get_scheduler_routes
 
@@ -17,8 +17,7 @@ router = APIRouter(
 )
 
 async def verify_token(request: Request):
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to scheduler API")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -26,7 +25,7 @@ async def verify_token(request: Request):
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-@router.post("/start", summary="启动定时任务")
+@router.post("/start", summary="Start scheduled tasks")
 async def start_scheduler_endpoint(request: Request):
     """Start the background scheduler task"""
     await verify_token(request)
@@ -41,7 +40,7 @@ async def start_scheduler_endpoint(request: Request):
             detail=f"Failed to start scheduler: {str(e)}"
         )
 
-@router.post("/stop", summary="停止定时任务")
+@router.post("/stop", summary="Stop scheduled tasks")
 async def stop_scheduler_endpoint(request: Request):
     """Stop the background scheduler task"""
     await verify_token(request)

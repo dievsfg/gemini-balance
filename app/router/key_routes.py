@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, Request
 from app.service.key.key_manager import KeyManager, get_key_manager_instance
-from app.core.security import verify_auth_token
+from app.core.auth import is_admin
 from fastapi.responses import JSONResponse
 
 router = APIRouter()
@@ -18,8 +18,7 @@ async def get_keys_paginated(
     """
     Get paginated, filtered, and searched keys.
     """
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
 
     all_keys_with_status = await key_manager.get_all_keys_with_fail_count()
@@ -70,8 +69,7 @@ async def get_all_keys(
     """
     Get all keys (both valid and invalid) for bulk operations.
     """
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
 
     all_keys_with_status = await key_manager.get_all_keys_with_fail_count()
