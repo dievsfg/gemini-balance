@@ -221,3 +221,11 @@ def test_pages_load_nothing_from_other_hosts(admin):
 def test_service_worker_only_caches_static():
     source = open("/app/app/static/service-worker.js").read()
     assert "startsWith('/static/')" in source
+
+
+def test_placeholder_text_is_never_saved_as_a_key(admin):
+    from app.config.config import settings
+    ids = admin.get("/api/config").json()["API_KEYS"]
+    before = list(settings.API_KEYS)
+    admin.put("/api/config", json={"API_KEYS": ids + ["Enter an API key here", ""]})
+    assert settings.API_KEYS == before

@@ -779,7 +779,7 @@ async function initConfig() {
       !Array.isArray(config.API_KEYS) ||
       config.API_KEYS.length === 0
     ) {
-      config.API_KEYS = ["Enter an API key here"];
+      config.API_KEYS = [];
     }
 
     if (

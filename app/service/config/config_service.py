@@ -40,7 +40,9 @@ class ConfigService:
             if isinstance(config_data.get(name), list):
                 # drop duplicates and ids of keys that no longer exist
                 config_data[name] = list(dict.fromkeys(
-                    k for k in config_data[name] if not str(k).startswith("AQ.id_")))
+                    k for k in config_data[name]
+                    # ids of deleted keys, blanks and pasted sentences are not keys
+                    if str(k) and not str(k).startswith("AQ.id_") and not any(c.isspace() for c in str(k))))
         for key, value in config_data.items():
             if hasattr(settings, key):
                 setattr(settings, key, value)
