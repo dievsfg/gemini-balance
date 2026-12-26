@@ -8,6 +8,7 @@ from httpx import AsyncClient
 import asyncio
 
 from app.config.config import settings
+from app.core.auth import sha256
 from app.database import services as db_services
 from app.database.models import FileState
 from app.domain.file_models import FileMetadata, ListFilesResponse
@@ -84,9 +85,8 @@ class FilesService:
                 # 发送请求
                 response = await client.post(
                     "https://generativelanguage.googleapis.com/upload/v1beta/files",
-                    headers=forward_headers,
+                    headers={**forward_headers, "x-goog-api-key": api_key},
                     content=body,
-                    params={"key": api_key}
                 )
                 
                 if response.status_code != 200:
@@ -98,7 +98,7 @@ class FilesService:
                 if not upload_url:
                     raise HTTPException(status_code=500, detail="No upload URL in response")
                 
-                logger.info(f"Original upload URL from Google: {upload_url}")
+                logger.debug("Received upload URL from Google")
                     
                 
                 # 儲存上傳資訊到 headers 中，供後續使用
@@ -127,7 +127,7 @@ class FilesService:
                     async with _upload_sessions_lock:
                         _upload_sessions[upload_id] = {
                             "api_key": api_key,
-                            "user_token": user_token,
+                            "user_token": sha256(user_token),
                             "display_name": display_name,
                             "mime_type": headers.get("x-goog-upload-header-content-type", "application/octet-stream"),
                             "size_bytes": int(headers.get("x-goog-upload-header-content-length", "0")),
@@ -165,8 +165,11 @@ class FilesService:
                             f"{match.group(1)}key={match.group(2)}",
                             f"{match.group(1)}key={user_token}"
                         )
-                    
-                    logger.info(f"Replaced upload URL: {upload_url} -> {proxy_upload_url}")
+                    else:
+                        separator = "&" if "?" in proxy_upload_url else "?"
+                        proxy_upload_url = f"{proxy_upload_url}{separator}key={user_token}"
+
+                    logger.debug("Rewrote upload URL to this proxy")
                 
                 return response_data, {
                     "X-Goog-Upload-URL": proxy_upload_url,
@@ -253,7 +256,7 @@ class FilesService:
             async with AsyncClient() as client:
                 response = await client.get(
                     f"{settings.BASE_URL}/{file_name}",
-                    params={"key": api_key}
+                    headers={"x-goog-api-key": api_key}
                 )
                 
                 if response.status_code != 200:
@@ -382,7 +385,7 @@ class FilesService:
             async with AsyncClient() as client:
                 response = await client.delete(
                     f"{settings.BASE_URL}/{file_name}",
-                    params={"key": api_key}
+                    headers={"x-goog-api-key": api_key}
                 )
                 
                 if response.status_code not in [200, 204]:
@@ -421,7 +424,7 @@ class FilesService:
             async with AsyncClient() as client:
                 response = await client.get(
                     f"{settings.BASE_URL}/{file_name}",
-                    params={"key": api_key}
+                    headers={"x-goog-api-key": api_key}
                 )
                 
                 if response.status_code != 200:
@@ -474,7 +477,7 @@ class FilesService:
                     async with AsyncClient() as client:
                         await client.delete(
                             f"{settings.BASE_URL}/{file_name}",
-                            params={"key": api_key}
+                            headers={"x-goog-api-key": api_key}
                         )
                 except Exception as e:
                     # 记录错误但继续处理其他文件

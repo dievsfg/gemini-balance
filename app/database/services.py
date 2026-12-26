@@ -7,10 +7,11 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Union
 
-from sqlalchemy import asc, delete, desc, func, insert, select, update
+from sqlalchemy import asc, delete, desc, func, insert, or_, select, update
 
 from app.config.config import settings
 from app.database.connection import database
+from app.middleware.key_mask import configured_keys
 from app.database.models import (
     ErrorLog,
     FileRecord,
@@ -208,7 +209,8 @@ async def get_error_logs(
         )
 
         if key_search:
-            query = query.where(ErrorLog.gemini_key.ilike(f"%{key_search}%"))
+            matches = [k for k in {*configured_keys(), key_search} if key_search.lower() in k.lower()]
+            query = query.where(or_(*[ErrorLog.gemini_key == k for k in matches]))
         if error_search:
             query = query.where(
                 (ErrorLog.error_type.ilike(f"%{error_search}%"))
@@ -272,7 +274,8 @@ async def get_error_logs_count(
         query = select(func.count()).select_from(ErrorLog)
 
         if key_search:
-            query = query.where(ErrorLog.gemini_key.ilike(f"%{key_search}%"))
+            matches = [k for k in {*configured_keys(), key_search} if key_search.lower() in k.lower()]
+            query = query.where(or_(*[ErrorLog.gemini_key == k for k in matches]))
         if error_search:
             query = query.where(
                 (ErrorLog.error_type.ilike(f"%{error_search}%"))

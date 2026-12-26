@@ -1,4 +1,6 @@
 import logging
+
+from app.core.redact import redact
 import platform
 import re
 import sys
@@ -20,6 +22,17 @@ if platform.system() == "Windows":
 
     kernel32 = ctypes.windll.kernel32
     kernel32.SetConsoleMode(kernel32.GetStdHandle(-11), 7)
+
+
+_original_format = logging.Formatter.format
+
+
+def _redacting_format(self, record):
+    return redact(_original_format(self, record))
+
+
+# Every handler's formatter, including tracebacks and uvicorn's, goes through this.
+logging.Formatter.format = _redacting_format
 
 
 class ColoredFormatter(logging.Formatter):

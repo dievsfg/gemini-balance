@@ -862,22 +862,22 @@ function _createLogRowHtml(log, sequentialId) {
 
   return `
         <td class="text-center px-3 py-3 text-gray-700">
-            <input type="checkbox" class="row-checkbox form-checkbox h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500" data-key="${fullKey}" data-log-id="${
+            <input type="checkbox" class="row-checkbox form-checkbox h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500" data-key="${esc(fullKey)}" data-log-id="${
     log.id
   }">
         </td>
         <td class="text-gray-700">${sequentialId}</td>
-        <td class="relative group text-gray-700" title="${fullKey}">
-            ${maskedKey}
-            <button class="copy-btn absolute top-1/2 right-2 transform -translate-y-1/2 bg-gray-200 hover:bg-gray-300 text-gray-600 p-1 rounded opacity-0 group-hover:opacity-100 transition-opacity text-xs" data-copy-text="${fullKey}" title="复制完整密钥">
+        <td class="relative group text-gray-700" title="${esc(fullKey)}">
+            ${esc(maskedKey)}
+            <button class="copy-btn absolute top-1/2 right-2 transform -translate-y-1/2 bg-gray-200 hover:bg-gray-300 text-gray-600 p-1 rounded opacity-0 group-hover:opacity-100 transition-opacity text-xs" data-copy-text="${esc(fullKey)}" title="复制完整密钥">
                 <i class="far fa-copy"></i>
             </button>
         </td>
-        <td class="text-gray-700">${log.error_type || "未知"}</td>
+        <td class="text-gray-700">${esc(log.error_type || "未知")}</td>
         <td class="error-code-content text-gray-700" title="${
           log.error_code || ""
-        }">${errorCodeContent}</td>
-        <td class="text-gray-700">${log.model_name || "未知"}</td>
+        }">${esc(errorCodeContent)}</td>
+        <td class="text-gray-700">${esc(log.model_name || "未知")}</td>
         <td class="text-gray-700">${formattedTime}</td>
         <td>
             <button class="btn-view-details mr-2 bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded text-sm transition-all duration-200" data-log-id="${log.id}">

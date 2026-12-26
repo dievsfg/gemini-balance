@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
-from app.core.security import verify_auth_token
+from app.core.auth import audit, is_admin
 from app.log.logger import Logger, get_config_routes_logger
 from app.service.config.config_service import ConfigService
 from app.service.proxy.proxy_check_service import get_proxy_check_service, ProxyCheckResult
@@ -21,8 +21,7 @@ logger = get_config_routes_logger()
 
 @router.get("", response_model=Dict[str, Any])
 async def get_config(request: Request):
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to config page")
         return RedirectResponse(url="/", status_code=302)
     return await ConfigService.get_config()
@@ -30,14 +29,15 @@ async def get_config(request: Request):
 
 @router.put("", response_model=Dict[str, Any])
 async def update_config(config_data: Dict[str, Any], request: Request):
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to config page")
         return RedirectResponse(url="/", status_code=302)
     try:
+        await audit(request, "config.update", ",".join(sorted(config_data)))
         result = await ConfigService.update_config(config_data)
         # 配置更新成功后，立即更新所有 logger 的级别
-        Logger.update_log_levels(config_data["LOG_LEVEL"])
+        if "LOG_LEVEL" in config_data:
+            Logger.update_log_levels(config_data["LOG_LEVEL"])
         logger.info("Log levels updated after configuration change.")
         return result
     except Exception as e:
@@ -47,11 +47,11 @@ async def update_config(config_data: Dict[str, Any], request: Request):
 
 @router.post("/reset", response_model=Dict[str, Any])
 async def reset_config(request: Request):
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to config page")
         return RedirectResponse(url="/", status_code=302)
     try:
+        await audit(request, "config.reset")
         return await ConfigService.reset_config()
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -63,12 +63,12 @@ class DeleteKeysRequest(BaseModel):
 
 @router.delete("/keys/{key_to_delete}", response_model=Dict[str, Any])
 async def delete_single_key(key_to_delete: str, request: Request):
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning(f"Unauthorized attempt to delete key: {redact_key_for_logging(key_to_delete)}")
         return RedirectResponse(url="/", status_code=302)
     try:
         logger.info(f"Attempting to delete key: {redact_key_for_logging(key_to_delete)}")
+        await audit(request, "key.delete")
         result = await ConfigService.delete_key(key_to_delete)
         if not result.get("success"):
             raise HTTPException(
@@ -89,8 +89,7 @@ async def delete_single_key(key_to_delete: str, request: Request):
 async def delete_selected_keys_route(
     delete_request: DeleteKeysRequest, request: Request
 ):
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized attempt to bulk delete keys")
         return RedirectResponse(url="/", status_code=302)
 
@@ -100,6 +99,7 @@ async def delete_selected_keys_route(
 
     try:
         logger.info(f"Attempting to bulk delete {len(delete_request.keys)} keys.")
+        await audit(request, "key.delete_selected")
         result = await ConfigService.delete_selected_keys(delete_request.keys)
         if not result.get("success") and result.get("deleted_count", 0) == 0:
             raise HTTPException(
@@ -117,8 +117,7 @@ async def delete_selected_keys_route(
 
 @router.get("/ui/models")
 async def get_ui_models(request: Request):
-    auth_token_cookie = request.cookies.get("auth_token")
-    if not auth_token_cookie or not verify_auth_token(auth_token_cookie):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to /api/config/ui/models")
         raise HTTPException(status_code=403, detail="Not authenticated")
 
@@ -151,8 +150,7 @@ class ProxyBatchCheckRequest(BaseModel):
 @router.post("/proxy/check", response_model=ProxyCheckResult)
 async def check_single_proxy(proxy_request: ProxyCheckRequest, request: Request):
     """Check if a single proxy is available"""
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to proxy check")
         return RedirectResponse(url="/", status_code=302)
     
@@ -172,8 +170,7 @@ async def check_single_proxy(proxy_request: ProxyCheckRequest, request: Request)
 @router.post("/proxy/check-all", response_model=List[ProxyCheckResult])
 async def check_all_proxies(batch_request: ProxyBatchCheckRequest, request: Request):
     """Check multiple proxies availability"""
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to batch proxy check")
         return RedirectResponse(url="/", status_code=302)
     
@@ -194,8 +191,7 @@ async def check_all_proxies(batch_request: ProxyBatchCheckRequest, request: Requ
 @router.get("/proxy/cache-stats")
 async def get_proxy_cache_stats(request: Request):
     """Get proxy check cache statistics"""
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to proxy cache stats")
         return RedirectResponse(url="/", status_code=302)
     
@@ -211,8 +207,7 @@ async def get_proxy_cache_stats(request: Request):
 @router.post("/proxy/clear-cache")
 async def clear_proxy_cache(request: Request):
     """Clear proxy check cache"""
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to clear proxy cache")
         return RedirectResponse(url="/", status_code=302)
     

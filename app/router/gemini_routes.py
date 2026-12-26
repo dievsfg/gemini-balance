@@ -4,6 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from app.config.config import settings
+from app.core.auth import require_admin
+from app.core.validation import MODEL_RE
 from app.core.constants import API_VERSION
 from app.core.security import SecurityService
 from app.domain.gemini_models import (
@@ -42,6 +44,8 @@ async def get_next_working_key(
 ):
     """获取下一个可用的API密钥（从请求自动提取模型名称）"""
     model_name = request.path_params.get("model_name") or request.path_params.get("model")
+    if model_name and not MODEL_RE.match(model_name):
+        raise HTTPException(status_code=400, detail="Invalid model name")
     if not model_name:
         model_name = request.query_params.get("model")
     if not model_name:
@@ -325,7 +329,7 @@ async def batch_embed_contents(
         return response
 
 
-@router.post("/reset-all-fail-counts")
+@router.post("/reset-all-fail-counts", dependencies=[Depends(require_admin)])
 async def reset_all_key_fail_counts(
     key_type: str = None, key_manager: KeyManager = Depends(get_key_manager)
 ):
@@ -372,7 +376,7 @@ async def reset_all_key_fail_counts(
         )
 
 
-@router.post("/reset-selected-fail-counts")
+@router.post("/reset-selected-fail-counts", dependencies=[Depends(require_admin)])
 async def reset_selected_key_fail_counts(
     request: ResetSelectedKeysRequest,
     key_manager: KeyManager = Depends(get_key_manager),
@@ -439,7 +443,7 @@ async def reset_selected_key_fail_counts(
         )
 
 
-@router.post("/reset-fail-count/{api_key}")
+@router.post("/reset-fail-count/{api_key}", dependencies=[Depends(require_admin)])
 async def reset_key_fail_count(
     api_key: str, key_manager: KeyManager = Depends(get_key_manager)
 ):
@@ -463,7 +467,7 @@ async def reset_key_fail_count(
         )
 
 
-@router.post("/verify-key/{api_key}")
+@router.post("/verify-key/{api_key}", dependencies=[Depends(require_admin)])
 async def verify_key(
     api_key: str,
     chat_service: GeminiChatService = Depends(get_chat_service),
@@ -505,7 +509,7 @@ async def verify_key(
         return JSONResponse({"status": "invalid", "error": e.args[1]})
 
 
-@router.post("/verify-selected-keys")
+@router.post("/verify-selected-keys", dependencies=[Depends(require_admin)])
 async def verify_selected_keys(
     request: VerifySelectedKeysRequest,
     chat_service: GeminiChatService = Depends(get_chat_service),

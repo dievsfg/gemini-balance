@@ -36,8 +36,7 @@ async def check_for_updates() -> Tuple[bool, Optional[str], Optional[str]]:
 
     if not settings.GITHUB_REPO_OWNER or not settings.GITHUB_REPO_NAME or \
        settings.GITHUB_REPO_OWNER == "your_owner" or settings.GITHUB_REPO_NAME == "your_repo":
-        logger.warning("GitHub repository owner/name not configured in settings. Skipping update check.")
-        return False, None, "Update check skipped: Repository not configured in settings."
+        return False, None, None  # update check is off
 
     github_api_url = f"https://api.github.com/repos/{settings.GITHUB_REPO_OWNER}/{settings.GITHUB_REPO_NAME}/releases/latest"
     logger.debug(f"Checking for updates at URL: {github_api_url}")

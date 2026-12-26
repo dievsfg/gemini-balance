@@ -2,80 +2,80 @@
 中间件配置模块，负责设置和配置应用程序的中间件
 """
 
+import os
+from urllib.parse import urlsplit
+
 from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
-# from app.middleware.request_logging_middleware import RequestLoggingMiddleware
-from app.middleware.smart_routing_middleware import SmartRoutingMiddleware
+from app.core.auth import SESSION_COOKIE, validate_session
 from app.core.constants import API_VERSION
-from app.core.security import verify_auth_token
 from app.log.logger import get_middleware_logger
+from app.middleware.key_mask import KeyMaskMiddleware
+from app.middleware.smart_routing_middleware import SmartRoutingMiddleware
 
 logger = get_middleware_logger()
 
+# Default deny. Anything not listed here needs an admin session.
+PUBLIC = {("GET", "/"), ("HEAD", "/"), ("POST", "/auth"), ("GET", "/health")}
+# Authenticated per route with a client API key.
+API_PREFIXES = (
+    "/v1/", f"/{API_VERSION}/", "/openai/v1/", "/hf/v1/",
+    f"/gemini/{API_VERSION}/models", f"/gemini/{API_VERSION}/files", "/gemini/upload/", "/upload/",
+    f"/vertex-express/{API_VERSION}/", "/vertex-express/v1/",
+)
+CSP = (
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; "
+    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+)
+
+
+def same_origin(request: Request) -> bool:
+    origin = request.headers.get("origin")
+    if origin is None:
+        return True
+    expected = os.environ.get("PUBLIC_ORIGIN", "").rstrip("/")
+    if expected:
+        return origin == expected
+    return urlsplit(origin).netloc == request.headers.get("host")
+
 
 class AuthMiddleware(BaseHTTPMiddleware):
-    """
-    认证中间件，处理未经身份验证的请求
-    """
+    """认证中间件：默认拒绝"""
 
     async def dispatch(self, request: Request, call_next):
-        # 允许特定路径绕过身份验证
-        if (
-            request.url.path not in ["/", "/auth"]
-            and not request.url.path.startswith("/static")
-            and not request.url.path.startswith("/gemini")
-            and not request.url.path.startswith("/v1")
-            and not request.url.path.startswith(f"/{API_VERSION}")
-            and not request.url.path.startswith("/health")
-            and not request.url.path.startswith("/hf")
-            and not request.url.path.startswith("/openai")
-            and not request.url.path.startswith("/api/version/check")
-            and not request.url.path.startswith("/vertex-express")
-            and not request.url.path.startswith("/upload")
-        ):
+        path, method = request.url.path, request.method
+        is_static = path.startswith("/static/")
+        is_api = path.startswith(API_PREFIXES)
+        request.state.admin = False
 
-            auth_token = request.cookies.get("auth_token")
-            if not auth_token or not verify_auth_token(auth_token):
-                logger.warning(f"Unauthorized access attempt to {request.url.path}")
-                return RedirectResponse(url="/")
-            logger.debug("Request authenticated successfully")
+        if not is_static and not is_api:
+            if method not in ("GET", "HEAD", "OPTIONS") and not same_origin(request):
+                return JSONResponse(status_code=403, content={"error": "Cross-origin request refused"})
+            request.state.admin = await validate_session(request.cookies.get(SESSION_COOKIE))
+            if not request.state.admin and (method, path) not in PUBLIC:
+                logger.warning(f"Unauthorized access attempt to {path}")
+                if method == "GET" and not path.startswith("/api/"):
+                    return RedirectResponse(url="/", status_code=302)
+                return JSONResponse(status_code=401, content={"error": "Not authenticated"})
 
         response = await call_next(request)
+        if not is_api:
+            response.headers["Content-Security-Policy"] = CSP
+            response.headers["X-Frame-Options"] = "DENY"
+            if not is_static:
+                response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
         return response
 
 
 def setup_middlewares(app: FastAPI) -> None:
     """
-    设置应用程序的中间件
-
-    Args:
-        app: FastAPI应用程序实例
+    设置应用程序的中间件（后添加的在外层）。No CORS: browsers on other origins get nothing.
     """
-    # 添加智能路由中间件（必须在认证中间件之前）
+    app.add_middleware(KeyMaskMiddleware)
     app.add_middleware(SmartRoutingMiddleware)
-
-    # 添加认证中间件
     app.add_middleware(AuthMiddleware)
-
-    # 添加请求日志中间件（可选，默认注释掉）
-    # app.add_middleware(RequestLoggingMiddleware)
-
-    # 配置CORS中间件
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=True,
-        allow_methods=[
-            "GET",
-            "POST",
-            "PUT",
-            "DELETE",
-            "OPTIONS",
-        ],
-        allow_headers=["*"],
-        expose_headers=["*"],
-        max_age=600,
-    )

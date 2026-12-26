@@ -16,8 +16,9 @@
     />
     <link
       rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+      href="{{ static_url('vendor/fontawesome/css/all.min.css') }}"
     />
+    <script src="{{ static_url('js/esc.js') }}"></script>
     <script src="{{ static_url('js/tailwindcss.js') }}"></script>
     <script>
       tailwind.config = {
@@ -476,11 +477,7 @@
           target="_blank"
           class="text-primary-600 hover:text-primary-800 transition duration-300 flex items-center"
         >
-          <img
-            src="https://linux.do/user_avatar/linux.do/snaily/288/306510_2.gif"
-            alt="snaily"
-            class="inline-block w-5 h-5 rounded-full align-middle mr-1"
-          />snaily
+          snaily
         </a>
         <span class="text-gray-400">|</span>
         <a

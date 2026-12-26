@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from starlette import status
-from app.core.security import verify_auth_token
+from app.core.auth import is_admin
 from app.service.stats.stats_service import StatsService
 from app.log.logger import get_stats_logger
 from app.utils.helpers import redact_key_for_logging
@@ -9,8 +9,7 @@ logger = get_stats_logger()
 
 
 async def verify_token(request: Request):
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to scheduler API")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

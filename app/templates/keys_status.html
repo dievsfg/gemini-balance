@@ -1161,7 +1161,7 @@ endblock %} {% block head_extra_styles %}
 </style>
 {% endblock %} {% block head_extra_scripts %}
 <!-- Chart.js for time-series chart -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+<script src="{{ static_url('vendor/chart.umd.min.js') }}" defer></script>
 <!-- Load page script with defer to guarantee DOM is ready and keep execution order -->
 <script src="{{ static_url('js/keys_status.js') }}" defer></script>
 {% endblock %} {% block content %}
@@ -1294,6 +1294,9 @@ endblock %} {% block head_extra_styles %}
         style="background-color: rgba(229, 231, 235, 0.8)"
       >
         <i class="fas fa-exclamation-triangle"></i> 错误日志
+      </a>
+      <a href="/security" class="nav-link whitespace-nowrap flex items-center justify-center gap-2 px-6 py-3 font-medium rounded-lg text-gray-700" style="background-color: rgba(229, 231, 235, 0.8)">
+        <i class="fas fa-shield-alt"></i> Security
       </a>
     </div>
 

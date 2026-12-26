@@ -180,27 +180,6 @@ async def embedding(
         return response
 
 
-@router.get("/v1/keys/list")
-@router.get("/hf/v1/keys/list")
-async def get_keys_list(
-    _=Depends(security_service.verify_auth_token),
-    key_manager: KeyManager = Depends(get_key_manager),
-):
-    """获取有效和无效的API key列表 (需要管理 Token 认证)。"""
-    operation_name = "get_keys_list"
-    async with handle_route_errors(logger, operation_name):
-        logger.info("Handling keys list request")
-        keys_status = await key_manager.get_keys_by_status()
-        return {
-            "status": "success",
-            "data": {
-                "valid_keys": keys_status["valid_keys"],
-                "invalid_keys": keys_status["invalid_keys"],
-            },
-            "total": len(keys_status["valid_keys"]) + len(keys_status["invalid_keys"]),
-        }
-
-
 @router.post("/v1/audio/speech")
 @router.post("/hf/v1/audio/speech")
 async def text_to_speech(

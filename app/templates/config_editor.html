@@ -870,6 +870,9 @@ endblock %} {% block head_extra_styles %}
       >
         <i class="fas fa-exclamation-triangle"></i> 错误日志
       </a>
+      <a href="/security" class="nav-link whitespace-nowrap flex items-center justify-center gap-2 px-6 py-3 font-medium rounded-lg text-gray-700" style="background-color: rgba(229, 231, 235, 0.8)">
+        <i class="fas fa-shield-alt"></i> Security
+      </a>
     </div>
 
     <!-- Config Tabs -->
@@ -1062,35 +1065,7 @@ endblock %} {% block head_extra_styles %}
         </div>
 
         <!-- 认证令牌 -->
-        <div class="mb-6">
-          <label for="AUTH_TOKEN" class="block font-semibold mb-2 text-gray-800"
-            >认证令牌
-            <i class="fas fa-question-circle text-gray-400 ml-1 cursor-help" title="用于API认证的令牌"></i>
-          </label>
-          <div class="flex items-center">
-            <div
-              class="flex items-center flex-grow border rounded-md focus-within:border-blue-500"
-              style="border-color: rgba(0, 0, 0, 0.12)"
-            >
-              <input
-                type="text"
-                id="AUTH_TOKEN"
-                name="AUTH_TOKEN"
-                placeholder="默认使用ALLOWED_TOKENS中的第一个"
-                class="array-input flex-grow px-3 py-2 rounded-l-md sensitive-input form-input-themed"
-              />
-              <button
-                type="button"
-                id="generateAuthTokenBtn"
-                class="generate-btn px-2 py-2 text-gray-400 hover:text-blue-500 focus:outline-none rounded-r-md hover:bg-gray-600 transition-colors"
-                title="生成随机令牌"
-                style="background-color: rgba(59, 130, 246, 0.1)"
-              >
-                <i class="fas fa-dice"></i>
-              </button>
-            </div>
-          </div>
-        </div>
+        
 
         <!-- 管理员登录过期时间 -->
         <div class="mb-6">

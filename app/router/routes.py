@@ -7,7 +7,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from app.config.config import settings
-from app.core.security import verify_auth_token
+from app.core import auth
+from app.core.auth import is_admin
 from app.log.logger import get_routes_logger
 from app.router import (
     config_routes,
@@ -18,6 +19,7 @@ from app.router import (
     openai_compatiable_routes,
     openai_routes,
     scheduler_routes,
+    security_routes,
     stats_routes,
     version_routes,
     vertex_express_routes,
@@ -52,6 +54,7 @@ def setup_routers(app: FastAPI) -> None:
     app.include_router(vertex_express_routes.router)
     app.include_router(files_routes.router)
     app.include_router(key_routes.router)
+    app.include_router(security_routes.router)
 
     setup_page_routes(app)
 
@@ -75,36 +78,33 @@ def setup_page_routes(app: FastAPI) -> None:
     @app.post("/auth")
     async def authenticate(request: Request):
         """处理认证请求"""
-        try:
-            form = await request.form()
-            auth_token = form.get("auth_token")
-            if not auth_token:
-                logger.warning("Authentication attempt with empty token")
-                return RedirectResponse(url="/", status_code=302)
-
-            if verify_auth_token(auth_token):
-                logger.info("Successful authentication")
-                response = RedirectResponse(url="/keys", status_code=302)
-                response.set_cookie(
-                    key="auth_token",
-                    value=auth_token,
-                    httponly=True,
-                    max_age=settings.ADMIN_SESSION_EXPIRE,
-                    path="/",
-                )
-                return response
-            logger.warning("Failed authentication attempt with invalid token")
+        ip = auth.client_ip(request)
+        wait = auth.login_throttle.retry_after(ip)
+        if wait:
+            return JSONResponse(status_code=429, content={"error": "Too many attempts"},
+                                headers={"Retry-After": str(wait)})
+        form = await request.form()
+        password = str(form.get("password") or "")
+        if not (password and auth.verify_password(password)
+                and await auth.verify_second_factor(str(form.get("otp") or ""))):
+            auth.login_throttle.fail(ip)
+            logger.warning(f"Failed login from {ip}")
+            await auth.audit(request, "login.failure")
             return RedirectResponse(url="/", status_code=302)
-        except Exception as e:
-            logger.error(f"Authentication error: {str(e)}")
-            return RedirectResponse(url="/", status_code=302)
+        auth.login_throttle.reset(ip)
+        await auth.audit(request, "login.success")
+        response = RedirectResponse(url="/keys", status_code=302)
+        response.set_cookie(
+            key=auth.SESSION_COOKIE, value=await auth.create_session(), httponly=True,
+            secure=True, samesite="strict", max_age=auth.ABSOLUTE_SECONDS, path="/",
+        )
+        return response
 
     @app.get("/keys", response_class=HTMLResponse)
     async def keys_page(request: Request):
         """密钥管理页面"""
         try:
-            auth_token = request.cookies.get("auth_token")
-            if not auth_token or not verify_auth_token(auth_token):
+            if not is_admin(request):
                 logger.warning("Unauthorized access attempt to keys page")
                 return RedirectResponse(url="/", status_code=302)
 
@@ -160,8 +160,7 @@ def setup_page_routes(app: FastAPI) -> None:
     async def config_page(request: Request):
         """配置编辑页面"""
         try:
-            auth_token = request.cookies.get("auth_token")
-            if not auth_token or not verify_auth_token(auth_token):
+            if not is_admin(request):
                 logger.warning("Unauthorized access attempt to config page")
                 return RedirectResponse(url="/", status_code=302)
 
@@ -177,8 +176,7 @@ def setup_page_routes(app: FastAPI) -> None:
     async def logs_page(request: Request):
         """错误日志页面"""
         try:
-            auth_token = request.cookies.get("auth_token")
-            if not auth_token or not verify_auth_token(auth_token):
+            if not is_admin(request):
                 logger.warning("Unauthorized access attempt to logs page")
                 return RedirectResponse(url="/", status_code=302)
 
@@ -216,8 +214,7 @@ def setup_api_stats_routes(app: FastAPI) -> None:
     async def api_stats_summary(request: Request):
         """获取监控面板顶部的密钥统计与 API 调用统计汇总数据（供前端无刷新局部同步）"""
         try:
-            auth_token = request.cookies.get("auth_token")
-            if not auth_token or not verify_auth_token(auth_token):
+            if not is_admin(request):
                 logger.warning("Unauthorized access attempt to API stats summary")
                 return JSONResponse(status_code=401, content={"error": "Unauthorized"})
 
@@ -246,8 +243,7 @@ def setup_api_stats_routes(app: FastAPI) -> None:
     async def api_stats_details(request: Request, period: str):
         """获取指定时间段内的 API 调用详情"""
         try:
-            auth_token = request.cookies.get("auth_token")
-            if not auth_token or not verify_auth_token(auth_token):
+            if not is_admin(request):
                 logger.warning("Unauthorized access attempt to API stats details")
                 return {"error": "Unauthorized"}, 401
 
@@ -272,8 +268,7 @@ def setup_api_stats_routes(app: FastAPI) -> None:
     ):
         """返回最近24小时指定错误码次数最多的Key（仅包含内存Key列表中的）。默认错误码429。"""
         try:
-            auth_token = request.cookies.get("auth_token")
-            if not auth_token or not verify_auth_token(auth_token):
+            if not is_admin(request):
                 logger.warning("Unauthorized access attempt to attention-keys")
                 return {"error": "Unauthorized"}, 401
 
@@ -299,8 +294,7 @@ def setup_api_stats_routes(app: FastAPI) -> None:
     async def api_stats_key_details(request: Request, key: str, period: str):
         """获取指定密钥在指定时间段内的调用详情"""
         try:
-            auth_token = request.cookies.get("auth_token")
-            if not auth_token or not verify_auth_token(auth_token):
+            if not is_admin(request):
                 logger.warning("Unauthorized access attempt to API key stats details")
                 return {"error": "Unauthorized"}, 401
 

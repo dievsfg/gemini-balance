@@ -2,9 +2,11 @@
 数据库模型模块
 """
 import datetime
-from sqlalchemy import Column, Integer, String, Text, DateTime, JSON, Boolean, BigInteger, Enum
+from sqlalchemy import Column, Float, Integer, String, Text, DateTime, JSON, Boolean, BigInteger, Enum
 import enum
 
+from app.core.crypto import EncryptedJSON, EncryptedText
+from app.core.validation import SafeModelName
 from app.database.connection import Base
 
 
@@ -16,7 +18,7 @@ class Settings(Base):
     
     id = Column(Integer, primary_key=True, autoincrement=True)
     key = Column(String(100), nullable=False, unique=True, comment="配置项键名")
-    value = Column(Text, nullable=True, comment="配置项值")
+    value = Column(EncryptedText, nullable=True, comment="配置项值")
     description = Column(String(255), nullable=True, comment="配置项描述")
     created_at = Column(DateTime, default=datetime.datetime.now, comment="创建时间")
     updated_at = Column(DateTime, default=datetime.datetime.now, onupdate=datetime.datetime.now, comment="更新时间")
@@ -32,12 +34,12 @@ class ErrorLog(Base):
     __tablename__ = "t_error_logs"
     
     id = Column(Integer, primary_key=True, autoincrement=True)
-    gemini_key = Column(String(100), nullable=True, comment="Gemini API密钥")
-    model_name = Column(String(100), nullable=True, comment="模型名称")
+    gemini_key = Column(EncryptedText, nullable=True, comment="Gemini API密钥")
+    model_name = Column(SafeModelName, nullable=True, comment="模型名称")
     error_type = Column(String(50), nullable=True, comment="错误类型")
     error_log = Column(Text, nullable=True, comment="错误日志")
     error_code = Column(Integer, nullable=True, comment="错误代码")
-    request_msg = Column(JSON, nullable=True, comment="请求消息")
+    request_msg = Column(EncryptedJSON, nullable=True, comment="请求消息")
     request_time = Column(DateTime, default=datetime.datetime.now, comment="请求时间")
     
     def __repr__(self):
@@ -53,8 +55,8 @@ class RequestLog(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     request_time = Column(DateTime, default=datetime.datetime.now, comment="请求时间")
-    model_name = Column(String(100), nullable=True, comment="模型名称")
-    api_key = Column(String(100), nullable=True, comment="使用的API密钥")
+    model_name = Column(SafeModelName, nullable=True, comment="模型名称")
+    api_key = Column(EncryptedText, nullable=True, comment="使用的API密钥")
     is_success = Column(Boolean, nullable=False, comment="请求是否成功")
     status_code = Column(Integer, nullable=True, comment="API响应状态码")
     latency_ms = Column(Integer, nullable=True, comment="请求耗时(毫秒)")
@@ -73,12 +75,12 @@ class SuccessLog(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     request_log_id = Column(Integer, nullable=True, index=True, comment="对应 t_request_log 的 ID")
     request_time = Column(DateTime, default=datetime.datetime.now, index=True, comment="请求时间")
-    model_name = Column(String(100), nullable=True, comment="模型名称")
-    api_key = Column(String(100), nullable=True, index=True, comment="使用的API密钥")
+    model_name = Column(SafeModelName, nullable=True, comment="模型名称")
+    api_key = Column(EncryptedText, nullable=True, index=True, comment="使用的API密钥")
     status_code = Column(Integer, default=200, comment="响应状态码")
     latency_ms = Column(Integer, nullable=True, comment="请求耗时(毫秒)")
-    request_body = Column(JSON, nullable=True, comment="完整请求体")
-    response_body = Column(JSON, nullable=True, comment="完整响应体")
+    request_body = Column(EncryptedJSON, nullable=True, comment="完整请求体")
+    response_body = Column(EncryptedJSON, nullable=True, comment="完整响应体")
 
     def __repr__(self):
         return f"<SuccessLog(id='{self.id}', model='{self.model_name}', key='{self.api_key[:4] if self.api_key else ''}...')>"
@@ -116,8 +118,8 @@ class FileRecord(Base):
     
     # API 相关
     uri = Column(String(500), nullable=False, comment="文件访问 URI")
-    api_key = Column(String(100), nullable=False, comment="上传时使用的 API Key")
-    upload_url = Column(Text, nullable=True, comment="临时上传 URL（用于分块上传）")
+    api_key = Column(EncryptedText, nullable=False, comment="上传时使用的 API Key")
+    upload_url = Column(EncryptedText, nullable=True, comment="临时上传 URL（用于分块上传）")
     
     # 额外信息
     user_token = Column(String(100), nullable=True, comment="上传用户的 token")
@@ -148,3 +150,36 @@ class FileRecord(Base):
         if expiration_time.tzinfo is None:
             expiration_time = expiration_time.replace(tzinfo=datetime.timezone.utc)
         return datetime.datetime.now(datetime.timezone.utc) > expiration_time
+
+
+class AdminSession(Base):
+    __tablename__ = "t_admin_sessions"
+    hash = Column(String(64), primary_key=True)
+    created = Column(Float, nullable=False)
+    last_seen = Column(Float, nullable=False)
+    generation = Column(String(16), nullable=False)
+
+
+class ClientKey(Base):
+    __tablename__ = "t_client_keys"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(60), nullable=False)
+    hash = Column(String(64), nullable=False, unique=True)
+    created = Column(Float, nullable=False)
+    last_used = Column(Float, nullable=True)
+    revoked = Column(Boolean, nullable=False, default=False)
+    rpm = Column(Integer, nullable=False, default=0)
+
+
+class AuditLog(Base):
+    __tablename__ = "t_audit_log"
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    ts = Column(Float, nullable=False, index=True)
+    ip = Column(String(64), nullable=True)
+    action = Column(String(60), nullable=False)
+    target = Column(String(200), nullable=True)
+
+
+class UsedRecoveryCode(Base):
+    __tablename__ = "t_used_recovery_codes"
+    hash = Column(String(64), primary_key=True)

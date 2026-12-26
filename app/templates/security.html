@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Security - Gemini Balance</title>
+<link rel="stylesheet" href="{{ static_url('css/security.css') }}">
+</head>
+<body>
+<nav><a href="/keys">Keys</a> <a href="/config">Config</a> <a href="/logs">Logs</a> <b>Security</b>
+<button id="logout">Log out</button> <button id="logout-all">Log out everywhere</button></nav>
+<h2>Client API keys</h2>
+<p>One per app. They can call the API and can never open this admin UI.</p>
+<form id="new-key"><input id="name" placeholder="name, e.g. hermes" required maxlength="60">
+<input id="rpm" type="number" min="0" placeholder="requests/min (0 = no limit)"><button>Create</button></form>
+<pre id="created"></pre>
+<table><thead><tr><th>Name</th><th>Created</th><th>Last used</th><th>Limit/min</th><th></th></tr></thead><tbody id="keys"></tbody></table>
+<h2>Reveal a Gemini key</h2>
+<p>Elsewhere keys appear as ids (AQ.id_...). Paste one here and confirm your password.</p>
+<form id="reveal"><input id="key-id" placeholder="AQ.id_..." required size="44">
+<input id="password" type="password" placeholder="admin password" required autocomplete="current-password"><button>Reveal</button></form>
+<pre id="revealed"></pre>
+<h2>Audit log</h2>
+<table><thead><tr><th>Time</th><th>IP</th><th>Action</th><th>Target</th></tr></thead><tbody id="audit"></tbody></table>
+<script src="{{ static_url('js/security.js') }}"></script>
+</body>
+</html>

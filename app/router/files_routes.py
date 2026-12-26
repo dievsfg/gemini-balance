@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request, Query, Depends, Header, HTTPException
 from fastapi.responses import JSONResponse
 
 from app.config.config import settings
+from app.core.auth import sha256
 from app.domain.file_models import (
     FileMetadata, 
     ListFilesResponse, 
@@ -33,7 +34,7 @@ async def upload_file_init(
     x_goog_upload_header_content_type: Optional[str] = Header(None),
 ):
     """初始化文件上传"""
-    logger.debug(f"Upload file request: {request.method=}, {request.url=}, {auth_token=}, {x_goog_upload_protocol=}, {x_goog_upload_command=}, {x_goog_upload_header_content_length=}, {x_goog_upload_header_content_type=}")
+    logger.debug(f"Upload file request: {request.method=}, {request.url=}, {x_goog_upload_protocol=}, {x_goog_upload_command=}, {x_goog_upload_header_content_length=}, {x_goog_upload_header_content_type=}")
     
     # 檢查是否是實際的上傳請求（有 upload_id）
     if request.query_params.get("upload_id") and x_goog_upload_command in ["upload", "upload, finalize"]:
@@ -106,10 +107,10 @@ async def list_files(
     auth_token: str = Depends(security_service.verify_key_or_goog_api_key)
 ) -> ListFilesResponse:
     """列出文件"""
-    logger.debug(f"List files: {page_size=}, {page_token=}, {auth_token=}")
+    logger.debug(f"List files: {page_size=}, {page_token=}")
     try:
         # 使用认证 token 作为 user_token（如果启用用户隔离）
-        user_token = auth_token if settings.FILES_USER_ISOLATION_ENABLED else None
+        user_token = sha256(auth_token) if settings.FILES_USER_ISOLATION_ENABLED else None
         # 调用服务
         files_service = await get_files_service()
         return await files_service.list_files(
@@ -138,13 +139,13 @@ async def get_file(
     auth_token: str = Depends(security_service.verify_key_or_goog_api_key)
 ) -> FileMetadata:
     """获取文件信息"""
-    logger.debug(f"Get file request: {file_id=}, {auth_token=}")
+    logger.debug(f"Get file request: {file_id=}")
     try:
         # 使用认证 token 作为 user_token
         user_token = auth_token
         # 调用服务
         files_service = await get_files_service()
-        return await files_service.get_file(f"files/{file_id}", user_token)
+        return await files_service.get_file(f"files/{file_id}", sha256(auth_token))
         
     except HTTPException as e:
         logger.error(f"Get file failed: {e.detail}")
@@ -166,13 +167,13 @@ async def delete_file(
     auth_token: str = Depends(security_service.verify_key_or_goog_api_key)
 ) -> DeleteFileResponse:
     """删除文件"""
-    logger.info(f"Delete file: {file_id=}, {auth_token=}")
+    logger.info(f"Delete file: {file_id=}")
     try:
         # 使用认证 token 作为 user_token
         user_token = auth_token
         # 调用服务
         files_service = await get_files_service()
-        success = await files_service.delete_file(f"files/{file_id}", user_token)
+        success = await files_service.delete_file(f"files/{file_id}", sha256(auth_token))
         
         return DeleteFileResponse(
             success=success,
@@ -217,6 +218,9 @@ async def handle_upload(
             logger.error(f"No session found for upload_id: {upload_id}")
             raise HTTPException(status_code=404, detail="Upload session not found")
         
+        if session_info["user_token"] != sha256(auth_token):
+            raise HTTPException(status_code=404, detail="Upload session not found")
+
         real_api_key = session_info["api_key"]
         original_upload_url = session_info["upload_url"]
         

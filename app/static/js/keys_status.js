@@ -717,7 +717,7 @@ function showVerificationResultModal(data) {
       groupHeader.innerHTML = `
         <div class="flex items-center gap-2">
           <i class="fas fa-chevron-down group-toggle-icon text-red-600 transition-transform duration-200"></i>
-          <h5 class="font-semibold text-red-700 text-sm">错误码: ${errorCode}</h5>
+          <h5 class="font-semibold text-red-700 text-sm">错误码: ${esc(errorCode)}</h5>
           <span class="bg-red-100 text-red-600 px-2 py-0.5 rounded-full text-xs font-medium">${keyErrorPairs.length} 个密钥</span>
         </div>
         <button class="px-2 py-0.5 bg-red-200 hover:bg-red-300 text-red-700 text-xs rounded transition-colors group-copy-btn">
@@ -1598,13 +1598,13 @@ function createKeyListItem(key, fail_count, type) {
         : `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-danger-50 text-danger-600"><i class="fas fa-times mr-1"></i> 无效</span>`;
 
     li.innerHTML = `
-        <input type="checkbox" class="form-checkbox h-5 w-5 text-primary-600 border-gray-300 rounded focus:ring-primary-500 mt-1 key-checkbox" data-key-type="${type}" value="${key}">
+        <input type="checkbox" class="form-checkbox h-5 w-5 text-primary-600 border-gray-300 rounded focus:ring-primary-500 mt-1 key-checkbox" data-key-type="${type}" value="${esc(key)}">
         <div class="flex-grow">
             <div class="flex flex-col justify-between h-full gap-3">
                 <div class="flex flex-wrap items-center gap-2">
                     ${statusBadge}
                     <div class="flex items-center gap-1">
-                        <span class="key-text font-mono" data-full-key="${key}">${key.substring(0, 4)}...${key.substring(key.length - 4)}</span>
+                        <span class="key-text font-mono" data-full-key="${esc(key)}">${esc(key.substring(0, 4))}...${esc(key.substring(key.length - 4))}</span>
                         <button class="text-gray-500 hover:text-primary-600 transition-colors" onclick="toggleKeyVisibility(this)" title="Show/Hide Key">
                             <i class="fas fa-eye"></i>
                         </button>
@@ -1615,11 +1615,11 @@ function createKeyListItem(key, fail_count, type) {
                     </span>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <button class="flex items-center gap-1 bg-success-600 hover:bg-success-700 text-white px-2.5 py-1 rounded-lg text-xs font-medium transition-all duration-200" onclick="verifyKey('${key}', this)"><i class="fas fa-check-circle"></i> 验证</button>
-                    <button class="flex items-center gap-1 bg-gray-500 hover:bg-gray-600 text-white px-2.5 py-1 rounded-lg text-xs font-medium transition-all duration-200" onclick="resetKeyFailCount('${key}', this)"><i class="fas fa-redo-alt"></i> 重置</button>
-                    <button class="flex items-center gap-1 bg-blue-500 hover:bg-blue-600 text-white px-2.5 py-1 rounded-lg text-xs font-medium transition-all duration-200" onclick="copyKey('${key}')"><i class="fas fa-copy"></i> 复制</button>
-                    <button class="flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-1 rounded-lg text-xs font-medium transition-all duration-200" onclick="showKeyUsageDetails('${key}')"><i class="fas fa-chart-pie"></i> 详情</button>
-                    <button class="flex items-center gap-1 bg-red-800 hover:bg-red-900 text-white px-2.5 py-1 rounded-lg text-xs font-medium transition-all duration-200" onclick="showSingleKeyDeleteConfirmModal('${key}', this)"><i class="fas fa-trash-alt"></i> 删除</button>
+                    <button class="flex items-center gap-1 bg-success-600 hover:bg-success-700 text-white px-2.5 py-1 rounded-lg text-xs font-medium transition-all duration-200" onclick="verifyKey('${esc(key)}', this)"><i class="fas fa-check-circle"></i> 验证</button>
+                    <button class="flex items-center gap-1 bg-gray-500 hover:bg-gray-600 text-white px-2.5 py-1 rounded-lg text-xs font-medium transition-all duration-200" onclick="resetKeyFailCount('${esc(key)}', this)"><i class="fas fa-redo-alt"></i> 重置</button>
+                    <button class="flex items-center gap-1 bg-blue-500 hover:bg-blue-600 text-white px-2.5 py-1 rounded-lg text-xs font-medium transition-all duration-200" onclick="copyKey('${esc(key)}')"><i class="fas fa-copy"></i> 复制</button>
+                    <button class="flex items-center gap-1 bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-1 rounded-lg text-xs font-medium transition-all duration-200" onclick="showKeyUsageDetails('${esc(key)}')"><i class="fas fa-chart-pie"></i> 详情</button>
+                    <button class="flex items-center gap-1 bg-red-800 hover:bg-red-900 text-white px-2.5 py-1 rounded-lg text-xs font-medium transition-all duration-200" onclick="showSingleKeyDeleteConfirmModal('${esc(key)}', this)"><i class="fas fa-trash-alt"></i> 删除</button>
                 </div>
             </div>
         </div>
@@ -1937,9 +1937,9 @@ async function fetchAndRenderAttentionKeys(statusCode = 429, limit = 10, options
       const code = item.status_code ?? statusCode;
       li.innerHTML = `
         <div class="flex items-center gap-3">
-          <input type="checkbox" class="form-checkbox h-4 w-4 text-primary-600 border-gray-300 rounded key-checkbox" value="${item.key || ''}">
-          <span class="font-mono text-sm">${masked}</span>
-          <span class="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded">${code}: ${item.count}</span>
+          <input type="checkbox" class="form-checkbox h-4 w-4 text-primary-600 border-gray-300 rounded key-checkbox" value="${esc(item.key || '')}">
+          <span class="font-mono text-sm">${esc(masked)}</span>
+          <span class="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded">${esc(code)}: ${esc(item.count)}</span>
         </div>
         <div class="flex items-center gap-2">
           <button class="px-2 py-1 text-xs rounded bg-success-600 hover:bg-success-700 text-white" title="验证此Key">验证</button>
@@ -1967,7 +1967,7 @@ async function fetchAndRenderAttentionKeys(statusCode = 429, limit = 10, options
     listEl.appendChild(fragment);
     updateBatchActions('attention');
   } catch (e) {
-    listEl.innerHTML = `<li class="text-center text-red-500 py-2">加载失败: ${e.message}</li>`;
+    listEl.innerHTML = `<li class="text-center text-red-500 py-2">加载失败: ${esc(e.message)}</li>`;
     updateBatchActions('attention');
   } finally {
     listEl.style.opacity = '1';
@@ -2263,7 +2263,7 @@ function showSingleKeyDeleteConfirmModal(key, button) {
   const keyDisplay =
     key.substring(0, 4) + "..." + key.substring(key.length - 4);
   titleElement.textContent = "确认删除密钥";
-  messageElement.innerHTML = `确定要删除密钥 <span class="font-mono text-amber-300 font-semibold">${keyDisplay}</span> 吗？<br>此操作无法撤销。`;
+  messageElement.innerHTML = `确定要删除密钥 <span class="font-mono text-amber-300 font-semibold">${esc(keyDisplay)}</span> 吗？<br>此操作无法撤销。`;
 
   // 移除旧的监听器并重新附加，以确保 key 和 button 参数是最新的
   const newConfirmButton = confirmButton.cloneNode(true);
@@ -2504,7 +2504,7 @@ async function showApiCallDetails(
     contentArea.innerHTML = `
             <div class="text-center py-10 text-danger-500">
                 <i class="fas fa-exclamation-triangle text-3xl"></i>
-                <p class="mt-2">加载失败: ${apiError.message}</p>
+                <p class="mt-2">加载失败: ${esc(apiError.message)}</p>
             </div>`;
   }
 }
@@ -2522,9 +2522,9 @@ async function fetchAndShowErrorDetail(logId) {
     const basic = document.createElement('div');
     basic.innerHTML = `
       <div><span class="font-semibold">Key:</span> ${detail.gemini_key ? detail.gemini_key.substring(0,4)+'...'+detail.gemini_key.slice(-4) : 'N/A'}</div>
-      <div><span class="font-semibold">模型:</span> ${detail.model_name || 'N/A'}</div>
+      <div><span class="font-semibold">模型:</span> ${esc(detail.model_name || 'N/A')}</div>
       <div><span class="font-semibold">时间:</span> ${formatDateTime(detail.request_time)}</div>
-      <div><span class="font-semibold">错误类型:</span> ${detail.error_type || 'N/A'}</div>
+      <div><span class="font-semibold">错误类型:</span> ${esc(detail.error_type || 'N/A')}</div>
     `;
     const codeBlock = document.createElement('pre');
     codeBlock.className = 'bg-red-50 border border-red-200 rounded p-3 whitespace-pre-wrap break-words text-red-700';
@@ -2565,10 +2565,10 @@ async function fetchAndShowErrorDetailByInfo(geminiKey, statusCode, timestampISO
     const basic = document.createElement('div');
     basic.innerHTML = `
       <div><span class="font-semibold">Key:</span> ${detail.gemini_key ? detail.gemini_key.substring(0,4)+'...'+detail.gemini_key.slice(-4) : 'N/A'}</div>
-      <div><span class="font-semibold">模型:</span> ${detail.model_name || 'N/A'}</div>
+      <div><span class="font-semibold">模型:</span> ${esc(detail.model_name || 'N/A')}</div>
       <div><span class="font-semibold">时间:</span> ${formatDateTime(detail.request_time)}</div>
       <div><span class="font-semibold">错误码:</span> ${detail.error_code ?? 'N/A'}</div>
-      <div><span class="font-semibold">错误类型:</span> ${detail.error_type || 'N/A'}</div>
+      <div><span class="font-semibold">错误类型:</span> ${esc(detail.error_type || 'N/A')}</div>
     `;
     const codeBlock = document.createElement('pre');
     codeBlock.className = 'bg-red-50 border border-red-200 rounded p-3 whitespace-pre-wrap break-words text-red-700';
@@ -2720,7 +2720,7 @@ async function fetchAndShowSuccessDetailByInfo(geminiKey, statusCode, timestampI
                 : "N/A"
             }</span></div>
             <div><span class="font-semibold text-gray-600 dark:text-gray-300">模型:</span> <span class="text-gray-800 dark:text-gray-200">${
-              meta.model_name || "N/A"
+              esc(meta.model_name || "N/A")
             }</span></div>
             <div><span class="font-semibold text-gray-600 dark:text-gray-300">时间:</span> <span class="text-gray-800 dark:text-gray-200">${formatDateTime(
               meta.request_time
@@ -2946,11 +2946,11 @@ function renderApiCallDetails(
 
 const detailsBtn =
       call.status === "failure"
-        ? `<button class="px-2 py-1 rounded bg-red-100 hover:bg-red-200 text-red-700 text-xs" onclick="fetchAndShowErrorDetailByInfo('${call.key}', ${call.status_code ?? 'null'}, '${call.timestamp}')">
+        ? `<button class="px-2 py-1 rounded bg-red-100 hover:bg-red-200 text-red-700 text-xs" onclick="fetchAndShowErrorDetailByInfo('${esc(call.key)}', ${call.status_code ?? 'null'}, '${esc(call.timestamp)}')">
              <i class="fas fa-info-circle mr-1"></i>详情
            </button>`
         : (call.has_detail
-          ? `<button class="px-2 py-1 rounded bg-green-100 hover:bg-green-200 text-green-700 text-xs" onclick="fetchAndShowSuccessDetailByInfo('${call.key}', ${call.status_code ?? '200'}, '${call.timestamp}')">
+          ? `<button class="px-2 py-1 rounded bg-green-100 hover:bg-green-200 text-green-700 text-xs" onclick="fetchAndShowSuccessDetailByInfo('${esc(call.key)}', ${call.status_code ?? '200'}, '${esc(call.timestamp)}')">
                <i class="fas fa-info-circle mr-1"></i>详情
              </button>`
           : "-");
@@ -2958,13 +2958,13 @@ const detailsBtn =
     tableHtml += `
             <tr class="hover:bg-gray-50 dark:hover:bg-gray-700/30">
                 <td class="px-4 py-2 whitespace-nowrap text-sm text-gray-700 dark:text-gray-300">${timestamp}</td>
-                <td class="px-4 py-2 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400 font-mono">${keyDisplay}</td>
-                <td class="px-4 py-2 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">${call.model || "N/A"}</td>
-                <td class="px-4 py-2 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">${call.status_code ?? "-"}</td>
+                <td class="px-4 py-2 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400 font-mono">${esc(keyDisplay)}</td>
+                <td class="px-4 py-2 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">${esc(call.model || "N/A")}</td>
+                <td class="px-4 py-2 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">${esc(call.status_code ?? "-")}</td>
                 <td class="px-4 py-2 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">${call.latency_ms ?? "-"}</td>
                 <td class="px-4 py-2 whitespace-nowrap text-sm ${statusClass}">
                     <i class="fas ${statusIcon} mr-1"></i>
-                    ${call.status}
+                    ${esc(call.status)}
                 </td>
                 <td class="px-4 py-2 whitespace-nowrap text-sm">${detailsBtn}</td>
             </tr>
@@ -3081,10 +3081,10 @@ window.showKeyUsageDetails = async function (key) {
       tableHtml += `
         <tr>
           <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">${timestamp}</td>
-          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${row.model || 'N/A'}</td>
+          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${esc(row.model || 'N/A')}</td>
           <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${row.status_code ?? '-'}</td>
           <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${row.latency_ms ?? '-'}</td>
-          <td class="px-6 py-4 whitespace-nowrap text-sm ${statusClass}"><i class="fas ${statusIcon} mr-1"></i>${row.status}</td>
+          <td class="px-6 py-4 whitespace-nowrap text-sm ${statusClass}"><i class="fas ${statusIcon} mr-1"></i>${esc(row.status)}</td>
           <td class="px-6 py-4 whitespace-nowrap text-sm">${detailsBtn}</td>
         </tr>`;
     });
@@ -3102,7 +3102,7 @@ window.showKeyUsageDetails = async function (key) {
       if (tableContainer) {
         tableContainer.innerHTML = `<div class="text-center py-10 text-danger-500">
                 <i class="fas fa-exclamation-triangle text-3xl"></i>
-                <p class="mt-2">加载失败: ${e.message}</p>
+                <p class="mt-2">加载失败: ${esc(e.message)}</p>
             </div>`;
       }
     }

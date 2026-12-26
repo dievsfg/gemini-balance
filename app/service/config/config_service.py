@@ -10,6 +10,7 @@ from dotenv import find_dotenv, load_dotenv
 from fastapi import HTTPException
 from sqlalchemy import insert, update
 
+from app.config.config import ENV_ONLY_SETTINGS
 from app.config.config import Settings as ConfigSettings
 from app.config.config import settings
 from app.database.connection import database
@@ -30,10 +31,16 @@ class ConfigService:
 
     @staticmethod
     async def get_config() -> Dict[str, Any]:
-        return settings.model_dump()
+        return settings.model_dump(exclude={"AUTH_TOKEN"})
 
     @staticmethod
     async def update_config(config_data: Dict[str, Any]) -> Dict[str, Any]:
+        config_data = {k: v for k, v in config_data.items() if k not in ENV_ONLY_SETTINGS}
+        for name in ("API_KEYS", "VERTEX_API_KEYS"):
+            if isinstance(config_data.get(name), list):
+                # drop duplicates and ids of keys that no longer exist
+                config_data[name] = list(dict.fromkeys(
+                    k for k in config_data[name] if not str(k).startswith("AQ.id_")))
         for key, value in config_data.items():
             if hasattr(settings, key):
                 setattr(settings, key, value)
@@ -169,11 +176,11 @@ class ConfigService:
             settings.API_KEYS = current_api_keys
             await ConfigService.update_config({"API_KEYS": settings.API_KEYS})
             logger.info(
-                f"成功删除 {deleted_count} 个密钥。密钥: {keys_actually_removed}"
+                f"成功删除 {deleted_count} 个密钥。"
             )
             message = f"成功删除 {deleted_count} 个密钥。"
             if not_found_keys:
-                message += f" {len(not_found_keys)} 个密钥未找到: {not_found_keys}。"
+                message += f" {len(not_found_keys)} 个密钥未找到。"
             return {
                 "success": True,
                 "message": message,

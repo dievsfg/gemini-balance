@@ -94,8 +94,9 @@ class GeminiApiClient(ApiClient):
             logger.info(f"Using proxy for getting models: {proxy_to_use}")
 
         headers = self._prepare_headers()
+        headers["x-goog-api-key"] = api_key
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
-            url = f"{self.base_url}/models?key={api_key}&pageSize=1000"
+            url = f"{self.base_url}/models?pageSize=1000"
             try:
                 response = await client.get(url, headers=headers)
                 response.raise_for_status()
@@ -119,11 +120,12 @@ class GeminiApiClient(ApiClient):
             logger.info(f"Using proxy for generate_content: {proxy_to_use}")
 
         headers = self._prepare_headers()
+        headers["x-goog-api-key"] = api_key
         if isinstance(payload, dict) and "contents" in payload:
             patch_missing_thought_signatures(payload["contents"])
 
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
-            url = f"{self.base_url}/models/{model}:generateContent?key={api_key}"
+            url = f"{self.base_url}/models/{model}:generateContent"
             response = await client.post(url, json=payload, headers=headers)
 
             if response.status_code != 200:
@@ -151,10 +153,11 @@ class GeminiApiClient(ApiClient):
             logger.info(f"Using proxy for stream_generate_content: {proxy_to_use}")
 
         headers = self._prepare_headers()
+        headers["x-goog-api-key"] = api_key
         if isinstance(payload, dict) and "contents" in payload:
             patch_missing_thought_signatures(payload["contents"])
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
-            url = f"{self.base_url}/models/{model}:streamGenerateContent?alt=sse&key={api_key}"
+            url = f"{self.base_url}/models/{model}:streamGenerateContent?alt=sse"
             async with client.stream(
                 method="POST", url=url, json=payload, headers=headers
             ) as response:
@@ -277,8 +280,9 @@ class GeminiApiClient(ApiClient):
             logger.info(f"Using proxy for counting tokens: {proxy_to_use}")
 
         headers = self._prepare_headers()
+        headers["x-goog-api-key"] = api_key
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
-            url = f"{self.base_url}/models/{model}:countTokens?key={api_key}"
+            url = f"{self.base_url}/models/{model}:countTokens"
             response = await client.post(url, json=payload, headers=headers)
             if response.status_code != 200:
                 error_content = response.text
@@ -297,8 +301,9 @@ class GeminiApiClient(ApiClient):
             logger.info(f"Using proxy for embedding: {proxy_to_use}")
 
         headers = self._prepare_headers()
+        headers["x-goog-api-key"] = api_key
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
-            url = f"{self.base_url}/models/{model}:embedContent?key={api_key}"
+            url = f"{self.base_url}/models/{model}:embedContent"
             response = await client.post(url, json=payload, headers=headers)
             if response.status_code != 200:
                 error_content = response.text
@@ -320,8 +325,9 @@ class GeminiApiClient(ApiClient):
             logger.info(f"Using proxy for batch embedding: {proxy_to_use}")
 
         headers = self._prepare_headers()
+        headers["x-goog-api-key"] = api_key
         async with httpx.AsyncClient(timeout=timeout, proxy=proxy_to_use) as client:
-            url = f"{self.base_url}/models/{model}:batchEmbedContents?key={api_key}"
+            url = f"{self.base_url}/models/{model}:batchEmbedContents"
             response = await client.post(url, json=payload, headers=headers)
             if response.status_code != 200:
                 error_content = response.text

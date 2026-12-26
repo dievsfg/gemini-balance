@@ -1447,7 +1447,7 @@ function nextApiKeyPage() {
 /**
  * Handles the bulk deletion of API keys based on input from the modal.
  */
-function handleBulkDeleteApiKeys() {
+async function handleBulkDeleteApiKeys() {
   if (!bulkDeleteApiKeyInput || !bulkDeleteApiKeyModal) return;
 
   const bulkText = bulkDeleteApiKeyInput.value;
@@ -1456,7 +1456,7 @@ function handleBulkDeleteApiKeys() {
     return;
   }
 
-  const keysToDelete = new Set(bulkText.match(API_KEY_REGEX) || []);
+  const keysToDelete = await toKeyIds(bulkText.match(API_KEY_REGEX) || []);
 
   if (keysToDelete.size === 0) {
     showNotification("未在输入内容中提取到有效的 API 密钥格式", "warning");
@@ -1639,7 +1639,7 @@ function handleBulkAddVertexApiKeys() {
 /**
  * Handles the bulk deletion of Vertex Express API keys based on input from the modal.
  */
-function handleBulkDeleteVertexApiKeys() {
+async function handleBulkDeleteVertexApiKeys() {
   const vertexApiKeyContainer = document.getElementById(
     "VERTEX_API_KEYS_container"
   );
@@ -1657,7 +1657,7 @@ function handleBulkDeleteVertexApiKeys() {
     return;
   }
 
-  const keysToDelete = new Set(bulkText.match(VERTEX_API_KEY_REGEX) || []);
+  const keysToDelete = await toKeyIds(bulkText.match(VERTEX_API_KEY_REGEX) || []);
 
   if (keysToDelete.size === 0) {
     showNotification(
@@ -3023,7 +3023,7 @@ function updateProxyStatus(statusIcon, result) {
     statusIcon.setAttribute("data-status", "available");
   } else {
     statusIcon.className = "proxy-status-icon px-2 py-2 text-red-500";
-    statusIcon.innerHTML = `<i class="fas fa-times-circle" title="不可用: ${result.error_message}"></i>`;
+    statusIcon.innerHTML = `<i class="fas fa-times-circle" title="不可用: ${esc(result.error_message)}"></i>`;
     statusIcon.setAttribute("data-status", "unavailable");
   }
 }
@@ -3088,7 +3088,7 @@ async function checkAllProxies() {
       console.error('批量代理检测失败:', error);
       showNotification(`批量检测失败: ${error.message}`, "error");
       if (resultsContainer) {
-        resultsContainer.innerHTML = `<div class="text-red-500 text-center py-4">检测失败: ${error.message}</div>`;
+        resultsContainer.innerHTML = `<div class="text-red-500 text-center py-4">检测失败: ${esc(error.message)}</div>`;
       }
     } finally {
       // 隐藏进度
@@ -3145,12 +3145,12 @@ function displayProxyCheckResults(results) {
       ` (${result.response_time}s)` : '';
     
     const errorText = result.error_message ? 
-      `<span class="text-red-600 text-sm ml-2">${result.error_message}</span>` : '';
+      `<span class="text-red-600 text-sm ml-2">${esc(result.error_message)}</span>` : '';
     
     resultItem.innerHTML = `
       <div class="flex items-center gap-3">
         ${statusIcon}
-        <span class="font-mono text-sm">${result.proxy}</span>
+        <span class="font-mono text-sm">${esc(result.proxy)}</span>
         ${responseTimeText}
       </div>
       <div class="flex items-center">
@@ -3467,4 +3467,13 @@ function escapeHtml(string) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+// Pasted real keys become the same opaque ids the server shows.
+async function toKeyIds(keys) {
+  if (!keys.length) return new Set();
+  const response = await fetch("/api/security/key-ids", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ keys }),
+  });
+  return new Set((await response.json()).keys);
 }

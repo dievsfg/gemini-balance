@@ -20,7 +20,7 @@ from fastapi import (
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from app.core.security import verify_auth_token
+from app.core.auth import is_admin
 from app.log.logger import get_log_routes_logger
 from app.service.error_log import error_log_service
 
@@ -86,8 +86,7 @@ async def get_error_logs_api(
     Returns:
         ErrorLogListResponse: An object containing the list of logs (with error_code) and the total count.
     """
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to error logs list")
         raise HTTPException(status_code=401, detail="Not authenticated")
 
@@ -143,8 +142,7 @@ async def get_error_log_detail_api(request: Request, log_id: int = Path(..., ge=
     """
     根据日志 ID 获取错误日志的详细信息 (包括 error_log 和 request_msg)
     """
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning(
             f"Unauthorized access attempt to error log details for ID: {log_id}"
         )
@@ -180,8 +178,7 @@ async def lookup_error_log_by_info(
     """
     通过 key / 错误码 / 时间窗口 查找最匹配的一条错误日志详情。
     """
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to lookup error log by info")
         raise HTTPException(status_code=401, detail="Not authenticated")
 
@@ -217,8 +214,7 @@ async def lookup_success_log_by_info(
     """
     通过 key / 状态码 / 时间窗口 查找最匹配的一条成功请求详情。
     """
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to lookup success log by info")
         raise HTTPException(status_code=401, detail="Not authenticated")
 
@@ -261,8 +257,7 @@ async def lookup_success_log_stream_api(
     Phase 4: complete 结束
     客户端断开时立即感知并中止数据传输。
     """
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to stream lookup success log")
         raise HTTPException(status_code=401, detail="Not authenticated")
 
@@ -338,8 +333,7 @@ async def delete_error_logs_bulk_api(
     """
     批量删除错误日志 (异步)
     """
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to bulk delete error logs")
         raise HTTPException(status_code=401, detail="Not authenticated")
 
@@ -368,8 +362,7 @@ async def delete_all_error_logs_api(request: Request):
     """
     删除所有错误日志 (异步)
     """
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning("Unauthorized access attempt to delete all error logs")
         raise HTTPException(status_code=401, detail="Not authenticated")
 
@@ -390,8 +383,7 @@ async def delete_error_log_api(request: Request, log_id: int = Path(..., ge=1)):
     """
     删除单个错误日志 (异步)
     """
-    auth_token = request.cookies.get("auth_token")
-    if not auth_token or not verify_auth_token(auth_token):
+    if not is_admin(request):
         logger.warning(f"Unauthorized access attempt to delete error log ID: {log_id}")
         raise HTTPException(status_code=401, detail="Not authenticated")
 

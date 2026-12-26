@@ -165,7 +165,7 @@ class Settings(BaseSettings):
     TIMEZONE: str = "Asia/Shanghai"  # 默认时区
 
     # github
-    GITHUB_REPO_OWNER: str = "snailyp"
+    GITHUB_REPO_OWNER: str = ""  # update check off unless configured
     GITHUB_REPO_NAME: str = "gemini-balance"
 
     # 日志配置
@@ -173,9 +173,9 @@ class Settings(BaseSettings):
     ERROR_LOG_RECORD_REQUEST_BODY: bool = False
     AUTO_DELETE_ERROR_LOGS_ENABLED: bool = True
     AUTO_DELETE_ERROR_LOGS_DAYS: int = 7
-    AUTO_DELETE_REQUEST_LOGS_ENABLED: bool = False
+    AUTO_DELETE_REQUEST_LOGS_ENABLED: bool = True
     AUTO_DELETE_REQUEST_LOGS_DAYS: int = 30
-    RECORD_SUCCESS_LOG_DETAIL_ENABLED: bool = True  # 是否保存请求成功的请求体和响应体详情
+    RECORD_SUCCESS_LOG_DETAIL_ENABLED: bool = False  # 是否保存请求成功的请求体和响应体详情
     SUCCESS_LOG_MAX_RECORDS: int = 300  # 最多保留成功请求详情条数
     SAFETY_SETTINGS: List[Dict[str, str]] = DEFAULT_SAFETY_SETTINGS
 
@@ -198,6 +198,11 @@ class Settings(BaseSettings):
         if not self.AUTH_TOKEN and self.ALLOWED_TOKENS:
             self.AUTH_TOKEN = self.ALLOWED_TOKENS[0]
 
+
+# Changing these from the web UI could hand every key to someone else.
+ENV_ONLY_SETTINGS = {
+    "AUTH_TOKEN", "BASE_URL", "VERTEX_EXPRESS_BASE_URL", "DATABASE_TYPE", "SQLITE_DATABASE",
+}
 
 # 创建全局配置实例
 settings = Settings()
@@ -394,7 +399,7 @@ async def sync_initial_settings():
         updated_in_memory = False
 
         for key, db_value in db_settings_map.items():
-            if key == "DATABASE_TYPE":
+            if key in ENV_ONLY_SETTINGS:
                 logger.debug(
                     f"Skipping update of '{key}' in memory from database. "
                     "This setting is controlled by environment/dotenv."
